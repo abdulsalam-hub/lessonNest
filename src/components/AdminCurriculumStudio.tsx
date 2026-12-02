@@ -25,6 +25,7 @@ type TextbookRecord = {
   term: string
   sourceProvider?: string
   sourceId?: string
+  derivedFromResourceId?: string
   isOpenLicensed?: boolean
   importedAt?: { toMillis?: () => number } | null
   createdAt?: { toMillis?: () => number } | null
