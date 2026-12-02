@@ -58,6 +58,9 @@ export default async function handler(req: any, res: any) {
     const resource = resourceSnapshot.data() || {}
     const extract = extractSnapshot.data() || {}
     const curriculum = curriculumSnapshot.data() || {}
+    if (curriculum.reviewStatus !== 'approved') {
+      return res.status(409).json({ ok: false, error: 'Verify the official NERDC PDF class, subject and publication year in the curriculum library before matching chapters.' })
+    }
     if (String(resource.className) !== String(curriculum.className)) {
       return res.status(400).json({ ok: false, error: 'The textbook and curriculum class do not match. Choose the same class level for both.' })
     }
