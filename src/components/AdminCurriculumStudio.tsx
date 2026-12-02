@@ -159,8 +159,9 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ className, subject: subject.trim(), sourceUrl: sourceUrl.trim(), curriculumVersion: year }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; message?: string; title?: string }
+      const payload = await response.json() as { ok?: boolean; error?: string; message?: string; title?: string; curriculumId?: string }
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The curriculum PDF could not be imported.')
+      if (payload.curriculumId) setSelectedCurriculum(payload.curriculumId)
       setMessage(payload.message || 'Curriculum indexed successfully.')
       setSourceUrl('')
       await loadWorkspace()
@@ -253,6 +254,32 @@ export default function AdminCurriculumStudio() {
     }
   }
 
+  async function convertDraftToResource() {
+    if (!user || !activeDraftId) {
+      setError('Generate or open a saved teaching-pack draft first.')
+      return
+    }
+    setError('')
+    setMessage('')
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/teaching-draft-to-resource', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ draftId: activeDraftId }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; resourceId?: string; message?: string }
+      if (!response.ok || !payload.ok) {
+        if (payload.resourceId) setMessage('This teaching pack is already in Resource Management as draft ' + payload.resourceId + '.')
+        else throw new Error(payload.error || 'The resource draft could not be created.')
+      } else {
+        setMessage(payload.message || 'The teaching pack was added to Resource Management as a draft.')
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create a resource draft.')
+    }
+  }
+
   async function openDraft(draft: TeachingDraft) {
     setError('')
     setMessage('')
@@ -294,7 +321,7 @@ export default function AdminCurriculumStudio() {
           <h2 id="curriculum-studio-title">Curriculum & teaching studio</h2>
           <p>Find official Nigerian curriculum PDFs, index their topics and outcomes, match textbook chapters, and prepare editable classroom packs.</p>
         </div>
-        <span className="discovery-count"><GraduationCap size={15}/> 2025 curriculum</span>
+        <button type="button" className="button outline small" onClick={() => void loadWorkspace()} disabled={loading}><RefreshCw size={13}/> Refresh studio</button>
       </div>
 
       <div className="curriculum-studio-notice">
@@ -363,7 +390,7 @@ export default function AdminCurriculumStudio() {
         {activeDraftId ? <div className="curriculum-draft-editor">
           <label>Draft title<input value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)}/></label>
           <label>Teaching pack content (Markdown)<textarea value={draftContent} onChange={(event) => setDraftContent(event.target.value)} rows={20}/></label>
-          <div className="curriculum-draft-actions"><button className="button primary" type="button" onClick={() => void saveDraft()} disabled={savingDraft}>{savingDraft ? 'Saving…' : <><Save size={14}/> Save edits</>}</button><span>Draft is private and not published to the resource library.</span></div>
+          <div className="curriculum-draft-actions"><button className="button primary" type="button" onClick={() => void saveDraft()} disabled={savingDraft}>{savingDraft ? 'Saving…' : <><Save size={14}/> Save edits</>}</button><button className="button outline" type="button" onClick={() => void convertDraftToResource()} disabled={!activeDraftId}><BookOpenCheck size={14}/> Create Resource draft</button><span>Creates a private open-resource draft. Review licence and curriculum before publishing.</span></div>
         </div> : <div className="curriculum-empty"><Sparkles size={22}/><span>Generate a teaching pack from a matched chapter, or open a previous draft below.</span></div>}
         {drafts.length > 0 && <div className="curriculum-saved-drafts"><b>Recent teaching packs</b>{drafts.map((draft) => <button type="button" key={draft.id} onClick={() => void openDraft(draft)} className={activeDraftId === draft.id ? 'selected' : ''}><span>{draft.title}</span><small>{draft.className} · {draft.subject} · {draft.status}</small></button>)}</div>}
       </div>
