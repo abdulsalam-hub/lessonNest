@@ -370,3 +370,6 @@
 }
 
 .curriculum-map-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+
+.generated-lesson-markdown { white-space: pre-wrap; overflow-wrap: anywhere; margin: 14px 0; padding: 16px; border: 1px solid #e6ebf2; border-radius: 12px; background: #fbfcff; color: #40516a; font: inherit; font-size: .92rem; line-height: 1.7; }
+.generated-lesson-markdown::selection { background: #dce9fa; }
