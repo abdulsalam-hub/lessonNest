@@ -368,3 +368,5 @@
   .curriculum-studio-panel{padding:14px}
   .curriculum-match-title{display:grid}
 }
+
+.curriculum-map-actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
