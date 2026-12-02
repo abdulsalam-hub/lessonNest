@@ -7,6 +7,8 @@ import { getFirebaseServices } from '../lib/firebase'
 type OERBook = {
   id: string
   title: string
+  sourceProvider?: string
+  isOpenLicensed?: boolean
   className: string
   subject: string
   term: string
