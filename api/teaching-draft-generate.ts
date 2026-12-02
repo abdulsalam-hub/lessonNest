@@ -50,6 +50,9 @@ export default async function handler(req: any, res: any) {
     const resource = resourceSnapshot.data() || {}
     const extract = extractSnapshot.data() || {}
     const curriculum = curriculumSnapshot.data() || {}
+    if (curriculum.reviewStatus !== 'approved') {
+      return res.status(409).json({ ok: false, error: 'The NERDC curriculum record still needs administrator verification before generating a teaching pack.' })
+    }
     if (resource.isOpenLicensed !== true || resource.licenseReviewStatus !== 'approved' || !resource.verifiedLicenseIdentifier) {
       return res.status(409).json({ ok: false, error: 'Confirm the source textbook licence and exact version in Resource Management before generating an adapted teaching pack.' })
     }
