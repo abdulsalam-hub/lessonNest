@@ -12,7 +12,7 @@ const AdminOverview = lazy(() => import('./components/AdminOverview'))
 const AdminResources = lazy(() => import('./components/AdminResources'))
 const AdminResourceDiscovery = lazy(() => import('./components/AdminResourceDiscovery'))
 const AdminOERImporter = lazy(() => import('./components/AdminOERImporter'))
-import { ArrowRight, ArrowUpRight, BookOpen, BookOpenCheck, Building2, Check, CheckCircle2, ClipboardList, FileText, Filter, GraduationCap, Library, LockKeyhole, Menu, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
+import { ArrowRight, ArrowUpRight, BookOpen, BookOpenCheck, Building2, Check, CheckCircle2, ClipboardList, ExternalLink, FileText, Filter, GraduationCap, Library, LockKeyhole, Menu, Search, ShieldCheck, Sparkles, Users, X } from 'lucide-react'
 
 type Resource = { id:string; title:string; subject:string; className:string; term:string; curriculum:string; state?:string; kind:string; fileFormat?:string; price:number; description:string; topics:string[]; isOpenLicensed?:boolean; licenseCode?:string; licenseName?:string; licenseUrl?:string; licenseTerms?:string; verifiedLicenseIdentifier?:string; attributionText?:string; sourceUrl?:string; sourceProvider?:string; catalogueUrl?:string }
 const classOptions=['All classes','JSS1','JSS2','JSS3','SS1','SS2','SS3']
