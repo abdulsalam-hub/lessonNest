@@ -71,6 +71,7 @@ export default function AdminCurriculumStudio() {
   const [selectedTextbook, setSelectedTextbook] = useState('')
   const [selectedCurriculum, setSelectedCurriculum] = useState('')
   const [mapping, setMapping] = useState(false)
+  const [extracting, setExtracting] = useState(false)
   const [mapId, setMapId] = useState('')
   const [chapters, setChapters] = useState<MappedChapter[]>([])
   const [selectedMatches, setSelectedMatches] = useState<Record<number, number>>({})
@@ -167,6 +168,28 @@ export default function AdminCurriculumStudio() {
       setError(err instanceof Error ? err.message : 'Could not import the official curriculum PDF.')
     } finally {
       setImporting(false)
+    }
+  }
+
+  async function reExtractChapters() {
+    if (!user || !selectedTextbook) return
+    setError('')
+    setMessage('')
+    setExtracting(true)
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/oer-reextract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ resourceId: selectedTextbook }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; message?: string }
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The textbook chapters could not be extracted.')
+      setMessage(payload.message || 'Chapter extraction completed. You can now map this book.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not extract the textbook chapters.')
+    } finally {
+      setExtracting(false)
     }
   }
 
@@ -316,9 +339,14 @@ export default function AdminCurriculumStudio() {
         <div className="curriculum-mapping-controls">
           <label>Textbook<select value={selectedTextbook} onChange={(event) => setSelectedTextbook(event.target.value)}><option value="">Choose an imported textbook</option>{matchingTextbooks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.className}</option>)}</select></label>
           <label>NERDC curriculum<select value={selectedCurriculum} onChange={(event) => setSelectedCurriculum(event.target.value)}><option value="">Choose an imported curriculum</option>{curricula.filter((item) => item.className === (chosenBook?.className || className) && item.subject.toLowerCase() === (chosenBook?.subject || subject).toLowerCase()).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
-          <button className="button primary" type="button" onClick={() => void mapChapters()} disabled={mapping || !selectedTextbook || !selectedCurriculum}>
-            {mapping ? <><RefreshCw size={14} className="admin-spin"/> Mapping chapters…</> : <><Target size={14}/> Match chapters</>}
-          </button>
+          <div className="curriculum-map-actions">
+            <button className="button outline" type="button" onClick={() => void reExtractChapters()} disabled={extracting || !selectedTextbook}>
+              {extracting ? <><RefreshCw size={14} className="admin-spin"/> Extracting…</> : <><FileSearch size={14}/> Extract chapters</>}
+            </button>
+            <button className="button primary" type="button" onClick={() => void mapChapters()} disabled={mapping || !selectedTextbook || !selectedCurriculum}>
+              {mapping ? <><RefreshCw size={14} className="admin-spin"/> Mapping chapters…</> : <><Target size={14}/> Match chapters</>}
+            </button>
+          </div>
         </div>
         {chosenBook && <p className="curriculum-catalogue-note">Selected: {chosenBook.title} · {chosenBook.className} · {chosenBook.subject}. Choose a curriculum from the same class and subject.</p>}
         {chapters.length > 0 && <div className="curriculum-match-list">
