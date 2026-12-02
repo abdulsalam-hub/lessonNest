@@ -24,6 +24,18 @@ type ResourceRecord = {
   fileName?: string
   publicId?: string
   fileFormat?: string
+  isOpenLicensed?: boolean
+  distributionPolicy?: string
+  licenseCode?: string
+  licenseName?: string
+  licenseCatalogLabel?: string
+  licenseUrl?: string
+  attributionText?: string
+  sourceUrl?: string
+  sourceProvider?: string
+  sourceId?: string
+  licenseReviewStatus?: 'pending' | 'approved'
+  curriculumReviewStatus?: 'pending' | 'approved'
   createdAt?: { toMillis?: () => number } | null
 }
 
@@ -75,6 +87,17 @@ export default function AdminResources() {
       price: item.price,
       fileFormat: item.fileFormat || '',
       description: item.description,
+      ...(item.isOpenLicensed ? {
+        isOpenLicensed: true,
+        distributionPolicy: 'free_open',
+        licenseCode: item.licenseCode || '',
+        licenseName: item.licenseName || '',
+        licenseCatalogLabel: item.licenseCatalogLabel || '',
+        licenseUrl: item.licenseUrl || '',
+        attributionText: item.attributionText || '',
+        sourceUrl: item.sourceUrl || '',
+        sourceProvider: item.sourceProvider || '',
+      } : {}),
       topics: item.topics || [],
       updatedAt: serverTimestamp(),
     })
@@ -196,7 +219,8 @@ export default function AdminResources() {
       setError('Please choose a file smaller than 10 MB.')
       return
     }
-    const price = Number(form.price)
+    const existingResource = editingId ? items.find((item) => item.id === editingId) : undefined
+    const price = existingResource?.isOpenLicensed ? 0 : Number(form.price)
     if (!Number.isFinite(price) || price < 0) {
       setError('Enter a valid price of zero or more.')
       return
@@ -217,6 +241,10 @@ export default function AdminResources() {
         price,
         description: form.description.trim(),
         topics: form.topics.split(',').map((topic) => topic.trim()).filter(Boolean),
+        ...(existingResource?.isOpenLicensed && file ? {
+          licenseReviewStatus: 'pending',
+          curriculumReviewStatus: 'pending',
+        } : {}),
         ...uploaded,
         updatedAt: serverTimestamp(),
       }
@@ -265,9 +293,43 @@ export default function AdminResources() {
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
+  const confirmOerReview = async (item: ResourceRecord, field: 'licenseReviewStatus' | 'curriculumReviewStatus') => {
+    const question = field === 'licenseReviewStatus'
+      ? 'Have you checked the publisher page and PDF for the exact licence, attribution and any third-party exclusions?'
+      : 'Have you checked the contents against the selected Nigerian class, subject and term?'
+    if (!window.confirm(question)) return
+    setError('')
+    setMessage('')
+    try {
+      const { db } = getFirebaseServices()
+      await updateDoc(doc(db, 'resources', item.id), {
+        [field]: 'approved',
+        [field + 'At']: serverTimestamp(),
+        [field + 'By']: user?.uid || '',
+        updatedAt: serverTimestamp(),
+      })
+      setMessage(field === 'licenseReviewStatus' ? 'Licence review recorded.' : 'Curriculum review recorded.')
+      await loadResources()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the open-resource review.')
+    }
+  }
+
   const changeStatus = async (item: ResourceRecord, status: ResourceStatus) => {
     setError('')
     setMessage('')
+    if (status === 'published' && item.isOpenLicensed && Number(item.price) !== 0) {
+      setError('Open-licensed resources must remain free to access. Their price cannot be changed from ₦0.')
+      return
+    }
+    if (status === 'published' && item.isOpenLicensed && item.licenseReviewStatus !== 'approved') {
+      setError('Confirm the exact publisher licence and attribution before publishing this open textbook.')
+      return
+    }
+    if (status === 'published' && item.isOpenLicensed && item.curriculumReviewStatus !== 'approved') {
+      setError('Confirm Nigerian curriculum suitability before publishing this open textbook.')
+      return
+    }
     if (status === 'published' && !item.publicId) {
       setError('This resource does not have a secure authenticated file yet. Edit it, replace the file using the secure uploader, save, then publish it.')
       return
@@ -285,6 +347,8 @@ export default function AdminResources() {
       setError(err instanceof Error ? err.message : 'Could not update resource status.')
     }
   }
+
+  const editingOpenLicensed = Boolean(editingId && items.find((item) => item.id === editingId)?.isOpenLicensed)
 
   return (
     <section className="admin-resources" aria-label="Resource management">
@@ -315,7 +379,7 @@ export default function AdminResources() {
           <label>Curriculum<select value={form.curriculum} onChange={(e) => setForm({ ...form, curriculum: e.target.value })}><option>Nigerian National</option><option>State-specific scheme</option></select></label>
           <label>State (if applicable)<input value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} placeholder="e.g. Lagos"/></label>
           <label>Resource type<select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>{['Scheme of work','Lesson notes','Classwork / Assignment','Test / Examination','Complete term pack'].map((v) => <option key={v}>{v}</option>)}</select></label>
-          <label>Price (₦)<input required type="number" min="0" step="1" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })}/></label>
+          <label>Price (₦)<input required type="number" min="0" step="1" value={editingOpenLicensed ? '0' : form.price} disabled={editingOpenLicensed} onChange={(e) => setForm({ ...form, price: e.target.value })}/>{editingOpenLicensed && <small>Open-licensed materials must remain free to access.</small>}</label>
           <label className="admin-form-wide">Description<textarea required rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Describe what teachers will receive."/></label>
           <label className="admin-form-wide">Topics (separate with commas)<input value={form.topics} onChange={(e) => setForm({ ...form, topics: e.target.value })} placeholder="Number bases, Indices, Logarithms"/></label>
           <label className="admin-form-wide admin-file-field">
@@ -344,13 +408,16 @@ export default function AdminResources() {
               <div className="admin-resource-main">
                 <span className={'admin-resource-status status-' + (item.status || 'draft')}>{item.status || 'draft'}</span>
                 <h4>{item.title}</h4>
-                <p>{item.className} · {item.subject} · {item.term} · ₦{Number(item.price || 0).toLocaleString('en-NG')}</p>
+                <p>{item.className} · {item.subject} · {item.term} · {item.isOpenLicensed ? 'FREE OPEN RESOURCE' : '₦' + Number(item.price || 0).toLocaleString('en-NG')}</p>
                 {item.fileName && <small>{item.fileName}</small>}
                 {!item.publicId && item.fileUrl && <small className="legacy-file-warning">Legacy public upload — replace with a secure upload.</small>}
                 {item.publicId && <small className="secure-file-label">Authenticated file stored securely.</small>}
+                {item.isOpenLicensed && <div className="oer-admin-metadata"><b>{item.licenseCode} · {item.licenseReviewStatus === 'approved' ? 'Licence checked' : 'Licence review pending'}</b><small>{item.licenseName}</small>{item.attributionText && <small>{item.attributionText}</small>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open original publisher source</a>}<small>Curriculum review: {item.curriculumReviewStatus === 'approved' ? 'approved' : 'pending'}</small></div>}
               </div>
               <div className="admin-resource-actions">
                 <button type="button" className="button outline small" onClick={() => startEdit(item)}><Pencil size={14}/> Edit</button>
+                {item.isOpenLicensed && item.licenseReviewStatus !== 'approved' && <button type="button" className="button outline small" onClick={() => void confirmOerReview(item, 'licenseReviewStatus')}>Confirm licence</button>}
+                {item.isOpenLicensed && item.curriculumReviewStatus !== 'approved' && <button type="button" className="button outline small" onClick={() => void confirmOerReview(item, 'curriculumReviewStatus')}>Confirm curriculum</button>
                 {item.status === 'published' ? (
                   <button type="button" className="button outline small" onClick={() => void changeStatus(item, 'unpublished')}><EyeOff size={14}/> Unpublish</button>
                 ) : (
