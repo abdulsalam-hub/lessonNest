@@ -1,10 +1,13 @@
 import { cert, getApps, initializeApp } from 'firebase-admin/app'
 import { getAuth, type Auth } from 'firebase-admin/auth'
+import { getFirestore, type Firestore } from 'firebase-admin/firestore'
 
 let adminAuth: Auth | undefined
+let adminDb: Firestore | undefined
 
-export function getFirebaseAdminAuth(): Auth {
-  if (adminAuth) return adminAuth
+function getFirebaseAdminApp() {
+  const existing = getApps().find((app) => app.name === '[DEFAULT]')
+  if (existing) return existing
 
   const rawCredentials = process.env.FIREBASE_SERVICE_ACCOUNT_JSON
   if (!rawCredentials) {
@@ -31,16 +34,21 @@ export function getFirebaseAdminAuth(): Auth {
     throw new Error('Firebase service-account credentials do not match this project.')
   }
 
-  const app = getApps().length
-    ? getApps()[0]
-    : initializeApp({
-        credential: cert({
-          projectId: serviceAccount.project_id,
-          clientEmail: serviceAccount.client_email,
-          privateKey: serviceAccount.private_key,
-        }),
-      })
+  return initializeApp({
+    credential: cert({
+      projectId: serviceAccount.project_id,
+      clientEmail: serviceAccount.client_email,
+      privateKey: serviceAccount.private_key,
+    }),
+  })
+}
 
-  adminAuth = getAuth(app)
+export function getFirebaseAdminAuth(): Auth {
+  if (!adminAuth) adminAuth = getAuth(getFirebaseAdminApp())
   return adminAuth
+}
+
+export function getFirebaseAdminDb(): Firestore {
+  if (!adminDb) adminDb = getFirestore(getFirebaseAdminApp())
+  return adminDb
 }
