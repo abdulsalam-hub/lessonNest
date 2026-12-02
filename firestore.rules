@@ -47,6 +47,23 @@ service cloud.firestore {
       allow read, create, update, delete: if isAdmin();
     }
 
+    // Imported NERDC curriculum structures and private textbook extracts are admin-only.
+    match /curriculumStandards/{standardId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    match /resourceExtracts/{resourceId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    match /curriculumMaps/{mapId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
+    match /teachingDrafts/{draftId} {
+      allow read, create, update, delete: if isAdmin();
+    }
+
     match /purchases/{purchaseId} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow write: if false;
