@@ -2,13 +2,23 @@ import { useEffect, useState } from 'react'
 import { collection, getCountFromServer, query, where } from 'firebase/firestore'
 import { getFirebaseServices } from '../lib/firebase'
 import { useAuth } from '../context/AuthContext'
-import { BookOpen, Clock3, Users, RefreshCw, ShieldCheck } from 'lucide-react'
+import { BookOpen, Clock3, Users, RefreshCw, ShieldCheck, CheckCircle2 } from 'lucide-react'
 
-type Counts = { users: number | null; resources: number | null; pending: number | null }
+type Counts = {
+  users: number | null
+  resources: number | null
+  drafts: number | null
+  published: number | null
+}
 
 export default function AdminOverview() {
   const { user } = useAuth()
-  const [counts, setCounts] = useState<Counts>({ users: null, resources: null, pending: null })
+  const [counts, setCounts] = useState<Counts>({
+    users: null,
+    resources: null,
+    drafts: null,
+    published: null,
+  })
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -17,15 +27,17 @@ export default function AdminOverview() {
     setError('')
     try {
       const { db } = getFirebaseServices()
-      const [usersResult, resourcesResult, pendingResult] = await Promise.all([
+      const [usersResult, resourcesResult, draftsResult, publishedResult] = await Promise.all([
         getCountFromServer(collection(db, 'users')),
         getCountFromServer(collection(db, 'resources')),
-        getCountFromServer(query(collection(db, 'resources'), where('status', '==', 'pending'))),
+        getCountFromServer(query(collection(db, 'resources'), where('status', '==', 'draft'))),
+        getCountFromServer(query(collection(db, 'resources'), where('status', '==', 'published'))),
       ])
       setCounts({
         users: usersResult.data().count,
         resources: resourcesResult.data().count,
-        pending: pendingResult.data().count,
+        drafts: draftsResult.data().count,
+        published: publishedResult.data().count,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : 'We could not load the overview statistics.')
@@ -39,7 +51,8 @@ export default function AdminOverview() {
   const cards = [
     { label: 'Registered teachers', value: counts.users, icon: Users, note: 'Teacher accounts on LessonNest' },
     { label: 'Total resources', value: counts.resources, icon: BookOpen, note: 'All resource records' },
-    { label: 'Pending review', value: counts.pending, icon: Clock3, note: 'Resources awaiting approval' },
+    { label: 'Drafts to review', value: counts.drafts, icon: Clock3, note: 'Not yet published' },
+    { label: 'Published resources', value: counts.published, icon: CheckCircle2, note: 'Visible in the public library' },
   ]
 
   return (
@@ -72,7 +85,7 @@ export default function AdminOverview() {
         <ShieldCheck size={19}/>
         <div><b>Administrator access is active</b><span>Signed in as {user?.email}. These figures are read from Firestore and refresh when you request an update.</span></div>
       </div>
-      <p className="admin-data-note">Payment totals and purchase activity are intentionally not shown yet; those will be added after the payment records and verification workflow are implemented.</p>
+      <p className="admin-data-note">Payment totals and purchase activity are intentionally not shown yet; payment verification and buyer access controls must be completed before those figures can be trusted.</p>
     </section>
   )
 }
