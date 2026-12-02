@@ -1,4 +1,5 @@
-import { PDFParse } from 'pdf-parse'
+import { DOMMatrix, ImageData, Path2D } from '@napi-rs/canvas'
+
 
 export type PdfLine = { page: number; text: string }
 
@@ -12,6 +13,10 @@ export async function extractPdfStructure(
   input: Uint8Array,
   options: { maxPages?: number; maxLines?: number } = {},
 ): Promise<PdfExtraction> {
+  // pdfjs-dist (used by pdf-parse v2) expects browser canvas globals in Node.
+  // Install these before dynamically importing PDFParse so its module can initialise.
+  Object.assign(globalThis, { DOMMatrix, ImageData, Path2D })
+  const { PDFParse } = await import('pdf-parse')
   const parser = new PDFParse({ data: Buffer.from(input) })
   const lines: PdfLine[] = []
   let pageCount = 0
