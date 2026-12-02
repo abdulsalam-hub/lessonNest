@@ -152,7 +152,7 @@ export default function AdminResources() {
       setItems(rows)
       setMessage(
         'Loaded ' + rows.length + ' resources; ' + publishedRows.length +
-        ' secure resource(s) synced. ' + legacyPublished.length +
+        ' public resource(s) synced. ' + legacyPublished.length +
         ' legacy upload(s) were unpublished and need a secure replacement.'
       )
     } catch (err) {
