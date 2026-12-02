@@ -443,7 +443,7 @@ export default function AdminResources() {
               <div className="admin-resource-actions">
                 <button type="button" className="button outline small" onClick={() => startEdit(item)}><Pencil size={14}/> Edit</button>
                 {item.isOpenLicensed && item.licenseReviewStatus !== 'approved' && <button type="button" className="button outline small" onClick={() => void confirmOerReview(item, 'licenseReviewStatus')}>Confirm licence</button>}
-                {item.isOpenLicensed && item.curriculumReviewStatus !== 'approved' && <button type="button" className="button outline small" onClick={() => void confirmOerReview(item, 'curriculumReviewStatus')}>Confirm curriculum</button>
+                {item.isOpenLicensed && item.curriculumReviewStatus !== 'approved' && <button type="button" className="button outline small" onClick={() => void confirmOerReview(item, 'curriculumReviewStatus')}>Confirm curriculum</button>}
                 {item.status === 'published' ? (
                   <button type="button" className="button outline small" onClick={() => void changeStatus(item, 'unpublished')}><EyeOff size={14}/> Unpublish</button>
                 ) : (
