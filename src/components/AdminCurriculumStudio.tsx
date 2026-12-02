@@ -53,6 +53,20 @@ type TeachingDraft = {
   createdAt?: { toMillis?: () => number } | null
 }
 
+async function readApiPayload<T>(response: Response): Promise<T> {
+  const raw = await response.text()
+  try {
+    return JSON.parse(raw) as T
+  } catch {
+    const preview = raw.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180)
+    throw new Error(
+      response.ok
+        ? 'The server returned an unreadable response. Please try again.'
+        : 'LessonNest server error (' + response.status + '). ' + (preview || 'The server did not return details.')
+    )
+  }
+}
+
 const classes = ['JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3']
 const subjects = ['Mathematics', 'English Studies', 'English Language', 'Basic Science and Technology', 'Intermediate Science', 'Digital Technologies', 'Biology', 'Chemistry', 'Physics', 'Social and Citizenship Studies', 'Nigerian History', 'Islamic Studies', 'Government', 'Commerce', 'Agricultural Science', 'Computer Studies']
 
@@ -135,7 +149,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ className }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; classUrl?: string; directoryUrl?: string; documents?: CatalogueLink[]; notice?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; classUrl?: string; directoryUrl?: string; documents?: CatalogueLink[]; notice?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'Could not search the NERDC curriculum catalogue.')
       setCatalogueLinks(payload.documents || [])
       setCatalogueUrl(payload.classUrl || payload.directoryUrl || '')
@@ -161,7 +175,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ className, subject: subject.trim(), sourceUrl: sourceUrl.trim(), curriculumVersion: year }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; message?: string; title?: string; curriculumId?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; message?: string; title?: string; curriculumId?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The curriculum PDF could not be imported.')
       if (payload.curriculumId) setSelectedCurriculum(payload.curriculumId)
       setMessage(payload.message || 'Curriculum indexed successfully.')
@@ -186,7 +200,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ resourceId: selectedTextbook }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; message?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; message?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The textbook chapters could not be extracted.')
       setMessage(payload.message || 'Chapter extraction completed. You can now map this book.')
     } catch (err) {
@@ -240,7 +254,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ resourceId: selectedTextbook, curriculumId: selectedCurriculum }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; mapId?: string; chapters?: MappedChapter[]; notice?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; mapId?: string; chapters?: MappedChapter[]; notice?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The chapter mapping could not be completed.')
       const results = payload.chapters || []
       setMapId(payload.mapId || '')
@@ -273,7 +287,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ mapId, chapterIndex: chapter.chapterIndex, matchIndex }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; draftId?: string; title?: string; contentMarkdown?: string; message?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; draftId?: string; title?: string; contentMarkdown?: string; message?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The teaching pack could not be generated.')
       setActiveDraftId(payload.draftId || '')
       setDraftTitle(payload.title || 'Teaching pack')
@@ -303,7 +317,7 @@ export default function AdminCurriculumStudio() {
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
         body: JSON.stringify({ draftId: activeDraftId }),
       })
-      const payload = await response.json() as { ok?: boolean; error?: string; resourceId?: string; message?: string }
+      const payload = await readApiPayload<{ ok?: boolean; error?: string; resourceId?: string; message?: string }>(response)
       if (!response.ok || !payload.ok) {
         if (payload.resourceId) setMessage('This teaching pack is already in Resource Management as draft ' + payload.resourceId + '.')
         else throw new Error(payload.error || 'The resource draft could not be created.')
