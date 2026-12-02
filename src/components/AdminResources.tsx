@@ -40,6 +40,11 @@ type ResourceRecord = {
   rightsReviewNotes?: string
   curriculumAlignmentNote?: string
   sourceId?: string
+  generatedContent?: Record<string, any>
+  curriculumMapping?: Record<string, any>
+  curriculumSourceUrl?: string
+  curriculumEdition?: string
+  derivedFromTitle?: string
   licenseReviewStatus?: 'pending' | 'approved'
   curriculumReviewStatus?: 'pending' | 'approved'
   createdAt?: { toMillis?: () => number } | null
@@ -107,6 +112,13 @@ export default function AdminResources() {
         catalogueUrl: item.catalogueUrl || '',
         sourceProvider: item.sourceProvider || '',
       } : {}),
+      ...(item.generatedContent ? {
+        generatedContent: item.generatedContent,
+        curriculumMapping: item.curriculumMapping || null,
+        curriculumSourceUrl: item.curriculumSourceUrl || '',
+        curriculumEdition: item.curriculumEdition || '',
+        derivedFromTitle: item.derivedFromTitle || '',
+      } : {}),
       topics: item.topics || [],
       updatedAt: serverTimestamp(),
     })
@@ -125,7 +137,7 @@ export default function AdminResources() {
       rows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
       // Automatically remove legacy unsigned uploads from the public catalogue.
       // They must be re-uploaded through the signed authenticated flow before republishing.
-      const legacyPublished = rows.filter((row) => row.status === 'published' && !row.publicId)
+      const legacyPublished = rows.filter((row) => row.status === 'published' && !row.publicId && !row.generatedContent)
       await Promise.all(legacyPublished.map(async (row) => {
         await updateDoc(doc(db, 'resources', row.id), {
           status: 'unpublished',
@@ -135,7 +147,7 @@ export default function AdminResources() {
         await deleteDoc(doc(db, 'publicResources', row.id))
         row.status = 'unpublished'
       }))
-      const publishedRows = rows.filter((row) => row.status === 'published' && Boolean(row.publicId))
+      const publishedRows = rows.filter((row) => row.status === 'published' && (Boolean(row.publicId) || Boolean(row.generatedContent)))
       await Promise.all(publishedRows.map((row) => syncPublicResource(db, row)))
       setItems(rows)
       setMessage(
@@ -387,8 +399,8 @@ export default function AdminResources() {
       setError('Confirm Nigerian curriculum suitability before publishing this open textbook.')
       return
     }
-    if (status === 'published' && !item.publicId) {
-      setError('This resource does not have a secure authenticated file yet. Edit it, replace the file using the secure uploader, save, then publish it.')
+    if (status === 'published' && !item.publicId && !item.generatedContent) {
+      setError('This resource does not have a secure authenticated file or generated lesson content yet. Upload a file or create a structured teaching note before publishing it.')
       return
     }
     try {
@@ -467,6 +479,7 @@ export default function AdminResources() {
                 <h4>{item.title}</h4>
                 <p>{item.className} · {item.subject} · {item.term} · {item.isOpenLicensed ? 'FREE OPEN RESOURCE' : '₦' + Number(item.price || 0).toLocaleString('en-NG')}</p>
                 {item.fileName && <small>{item.fileName}</small>}
+                {item.generatedContent && <details className="generated-lesson-preview"><summary>Preview generated lesson note</summary><small>AI-assisted draft · {item.generatedContent.durationMinutes || 40} minutes · {item.curriculumEdition || 'Curriculum version needs confirmation'}</small><h5>Learning objectives</h5><ul>{(item.generatedContent.learningObjectives || []).map((value: string, index: number) => <li key={index}>{value}</li>)}</ul><h5>Lesson content</h5>{(item.generatedContent.contentSections || []).map((section: any, index: number) => <div key={index}><b>{section.heading}</b><p>{section.explanation}</p>{section.workedExample && <small>Example: {section.workedExample}</small>}</div>)}<h5>Evaluation</h5><ol>{(item.generatedContent.assessmentQuestions || []).map((value: string, index: number) => <li key={index}>{value}</li>)}</ol><h5>Assignment</h5><ul>{(item.generatedContent.assignment || []).map((value: string, index: number) => <li key={index}>{value}</li>)}</ul>{item.curriculumSourceUrl && <a href={item.curriculumSourceUrl} target="_blank" rel="noreferrer">Open curriculum reference</a>}</details>}
                 {!item.publicId && item.fileUrl && <small className="legacy-file-warning">Legacy public upload — replace with a secure upload.</small>}
                 {item.publicId && <small className="secure-file-label">Authenticated file stored securely.</small>}
                 {item.isOpenLicensed && <div className="oer-admin-metadata"><b>{item.licenseCode} · {item.licenseReviewStatus === 'approved' ? 'Licence checked' : 'Licence review pending'}</b><small>{item.licenseName}</small>{item.verifiedLicenseIdentifier && <small>Verified licence: {item.verifiedLicenseIdentifier}</small>}{item.rightsReviewNotes && <small>Rights review: {item.rightsReviewNotes}</small>}{item.attributionText && <small>Attribution: {item.attributionText}</small>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open publisher record</a>}{item.sourceFileUrl && <a href={item.sourceFileUrl} target="_blank" rel="noreferrer">Inspect imported publisher PDF</a>}<small>Curriculum review: {item.curriculumReviewStatus === 'approved' ? 'approved' : 'pending'}</small>{item.curriculumAlignmentNote && <small>Curriculum alignment: {item.curriculumAlignmentNote}</small>}</div>}
