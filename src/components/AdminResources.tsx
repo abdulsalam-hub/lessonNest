@@ -34,7 +34,11 @@ type ResourceRecord = {
   catalogueUrl?: string
   attributionText?: string
   sourceUrl?: string
+  sourceFileUrl?: string
   sourceProvider?: string
+  verifiedLicenseIdentifier?: string
+  rightsReviewNotes?: string
+  curriculumAlignmentNote?: string
   sourceId?: string
   licenseReviewStatus?: 'pending' | 'approved'
   curriculumReviewStatus?: 'pending' | 'approved'
@@ -299,9 +303,18 @@ export default function AdminResources() {
 
   const confirmOerReview = async (item: ResourceRecord, field: 'licenseReviewStatus' | 'curriculumReviewStatus') => {
     const question = field === 'licenseReviewStatus'
-      ? 'Have you checked the publisher page and PDF for the exact licence, attribution and any third-party exclusions?'
+      ? 'Have you checked the publisher page and imported PDF for the exact licence, attribution and any third-party exclusions?'
       : 'Have you checked the contents against the selected Nigerian class, subject and term?'
     if (!window.confirm(question)) return
+    const reviewNote = window.prompt(
+      field === 'licenseReviewStatus'
+        ? 'Enter the exact licence identifier you verified (for example CC BY 4.0, CC BY-SA 4.0, or CC0 1.0). Do not approve if the version or third-party rights are unclear.'
+        : 'Enter the Nigerian curriculum topic, learning objective or syllabus section you checked for this resource.',
+    )?.trim()
+    if (!reviewNote || reviewNote.length < 5) {
+      setError('A specific review note is required before this approval can be recorded.')
+      return
+    }
     setError('')
     setMessage('')
     try {
@@ -310,6 +323,14 @@ export default function AdminResources() {
         [field]: 'approved',
         [field + 'At']: serverTimestamp(),
         [field + 'By']: user?.uid || '',
+        ...(field === 'licenseReviewStatus' ? {
+          verifiedLicenseIdentifier: reviewNote,
+          licenseVersionKnown: true,
+          rightsReviewNotes: reviewNote,
+        } : {
+          curriculumAlignmentNote: reviewNote,
+          contentReviewStatus: 'approved',
+        }),
         updatedAt: serverTimestamp(),
       })
       setMessage(field === 'licenseReviewStatus' ? 'Licence review recorded.' : 'Curriculum review recorded.')
@@ -416,7 +437,7 @@ export default function AdminResources() {
                 {item.fileName && <small>{item.fileName}</small>}
                 {!item.publicId && item.fileUrl && <small className="legacy-file-warning">Legacy public upload — replace with a secure upload.</small>}
                 {item.publicId && <small className="secure-file-label">Authenticated file stored securely.</small>}
-                {item.isOpenLicensed && <div className="oer-admin-metadata"><b>{item.licenseCode} · {item.licenseReviewStatus === 'approved' ? 'Licence checked' : 'Licence review pending'}</b><small>{item.licenseName}</small>{item.attributionText && <small>{item.attributionText}</small>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open original publisher source</a>}<small>Curriculum review: {item.curriculumReviewStatus === 'approved' ? 'approved' : 'pending'}</small></div>}
+                {item.isOpenLicensed && <div className="oer-admin-metadata"><b>{item.licenseCode} · {item.licenseReviewStatus === 'approved' ? 'Licence checked' : 'Licence review pending'}</b><small>{item.licenseName}</small>{item.verifiedLicenseIdentifier && <small>Verified licence: {item.verifiedLicenseIdentifier}</small>}{item.rightsReviewNotes && <small>Rights review: {item.rightsReviewNotes}</small>}{item.attributionText && <small>Attribution: {item.attributionText}</small>}{item.sourceUrl && <a href={item.sourceUrl} target="_blank" rel="noreferrer">Open publisher record</a>}{item.sourceFileUrl && <a href={item.sourceFileUrl} target="_blank" rel="noreferrer">Inspect imported publisher PDF</a>}<small>Curriculum review: {item.curriculumReviewStatus === 'approved' ? 'approved' : 'pending'}</small>{item.curriculumAlignmentNote && <small>Curriculum alignment: {item.curriculumAlignmentNote}</small>}</div>}
               </div>
               <div className="admin-resource-actions">
                 <button type="button" className="button outline small" onClick={() => startEdit(item)}><Pencil size={14}/> Edit</button>
