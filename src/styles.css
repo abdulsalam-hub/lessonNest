@@ -373,3 +373,9 @@
 
 .generated-lesson-markdown { white-space: pre-wrap; overflow-wrap: anywhere; margin: 14px 0; padding: 16px; border: 1px solid #e6ebf2; border-radius: 12px; background: #fbfcff; color: #40516a; font: inherit; font-size: .92rem; line-height: 1.7; }
 .generated-lesson-markdown::selection { background: #dce9fa; }
+
+.curriculum-record-state.approved { color:#176142; background:#e9f7ef; }
+.curriculum-record-state.pending { color:#8a5a10; background:#fff5dc; }
+.curriculum-selected-source { display:grid; gap:8px; padding:12px; border:1px solid #e6ebf2; border-radius:11px; background:#fbfcff; }
+.curriculum-selected-source p { margin:0; color:#617084; font-size:12px; line-height:1.5; }
+.generated-lesson-markdown { white-space:pre-wrap; overflow-wrap:anywhere; margin:14px 0; padding:16px; border:1px solid #e6ebf2; border-radius:12px; background:#fbfcff; color:#40516a; font:inherit; font-size:.92rem; line-height:1.7; }
