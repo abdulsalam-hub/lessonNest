@@ -1,0 +1,348 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { collection, doc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore'
+import { BookOpenCheck, FileSearch, GraduationCap, Link2, RefreshCw, Save, Search, Sparkles, Target } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { getFirebaseServices } from '../lib/firebase'
+
+type CurriculumRecord = {
+  id: string
+  title: string
+  className: string
+  subject: string
+  curriculumVersion: string
+  sourceUrl: string
+  pageCount?: number
+  extractedEntryCount?: number
+  reviewStatus?: string
+  importedAt?: { toMillis?: () => number } | null
+}
+
+type TextbookRecord = {
+  id: string
+  title: string
+  className: string
+  subject: string
+  term: string
+  sourceProvider?: string
+  sourceId?: string
+  isOpenLicensed?: boolean
+  importedAt?: { toMillis?: () => number } | null
+  createdAt?: { toMillis?: () => number } | null
+}
+
+type CatalogueLink = { subject: string; title: string; url: string }
+type MatchOption = { entryIndex: number; text: string; type: string; page: number; score: number }
+type MappedChapter = {
+  chapterIndex: number
+  title: string
+  page: number
+  excerpt: string
+  matches: MatchOption[]
+  bestScore: number
+}
+type TeachingDraft = {
+  id: string
+  title: string
+  className: string
+  subject: string
+  term: string
+  status: string
+  contentMarkdown: string
+  createdAt?: { toMillis?: () => number } | null
+}
+
+const classes = ['JSS1', 'JSS2', 'JSS3', 'SS1', 'SS2', 'SS3']
+const subjects = ['Mathematics', 'English Studies', 'English Language', 'Basic Science and Technology', 'Intermediate Science', 'Digital Technologies', 'Biology', 'Chemistry', 'Physics', 'Social and Citizenship Studies', 'Nigerian History', 'Islamic Studies', 'Government', 'Commerce', 'Agricultural Science', 'Computer Studies']
+
+export default function AdminCurriculumStudio() {
+  const { user } = useAuth()
+  const [className, setClassName] = useState('SS1')
+  const [subject, setSubject] = useState('Mathematics')
+  const [year, setYear] = useState('2025')
+  const [sourceUrl, setSourceUrl] = useState('')
+  const [catalogueLinks, setCatalogueLinks] = useState<CatalogueLink[]>([])
+  const [catalogueUrl, setCatalogueUrl] = useState('')
+  const [catalogueNote, setCatalogueNote] = useState('')
+  const [catalogueLoading, setCatalogueLoading] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const [curricula, setCurricula] = useState<CurriculumRecord[]>([])
+  const [textbooks, setTextbooks] = useState<TextbookRecord[]>([])
+  const [drafts, setDrafts] = useState<TeachingDraft[]>([])
+  const [selectedTextbook, setSelectedTextbook] = useState('')
+  const [selectedCurriculum, setSelectedCurriculum] = useState('')
+  const [mapping, setMapping] = useState(false)
+  const [mapId, setMapId] = useState('')
+  const [chapters, setChapters] = useState<MappedChapter[]>([])
+  const [selectedMatches, setSelectedMatches] = useState<Record<number, number>>({})
+  const [generating, setGenerating] = useState<number | null>(null)
+  const [activeDraftId, setActiveDraftId] = useState('')
+  const [draftTitle, setDraftTitle] = useState('')
+  const [draftContent, setDraftContent] = useState('')
+  const [savingDraft, setSavingDraft] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const matchingTextbooks = useMemo(
+    () => textbooks.filter((item) => item.className === className && item.subject.trim().toLowerCase() === subject.trim().toLowerCase()),
+    [textbooks, className, subject],
+  )
+
+  async function loadWorkspace() {
+    setLoading(true)
+    try {
+      const { db } = getFirebaseServices()
+      const [curriculumSnapshot, resourceSnapshot, draftSnapshot] = await Promise.all([
+        getDocs(collection(db, 'curriculumStandards')),
+        getDocs(collection(db, 'resources')),
+        getDocs(collection(db, 'teachingDrafts')),
+      ])
+      const curriculumRows = curriculumSnapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as CurriculumRecord))
+      curriculumRows.sort((a, b) => (b.importedAt?.toMillis?.() ?? 0) - (a.importedAt?.toMillis?.() ?? 0))
+      const resourceRows = resourceSnapshot.docs
+        .map((entry) => ({ ...entry.data(), id: entry.id } as TextbookRecord))
+        .filter((entry) => Boolean(entry.sourceProvider === 'Open Textbook Library' || entry.sourceId))
+      resourceRows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+      const draftRows = draftSnapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as TeachingDraft))
+      draftRows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+      setCurricula(curriculumRows)
+      setTextbooks(resourceRows)
+      setDrafts(draftRows.slice(0, 30))
+      if (!selectedTextbook && resourceRows.length) setSelectedTextbook(resourceRows[0].id)
+      if (!selectedCurriculum && curriculumRows.length) setSelectedCurriculum(curriculumRows[0].id)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not load curriculum workspace. Check the latest Firestore rules.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => { void loadWorkspace() }, [])
+
+  async function discoverCurriculum() {
+    if (!user) return
+    setError('')
+    setMessage('')
+    setCatalogueLinks([])
+    setCatalogueLoading(true)
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/curriculum-catalogue', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ className }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; classUrl?: string; directoryUrl?: string; documents?: CatalogueLink[]; notice?: string }
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Could not search the NERDC curriculum catalogue.')
+      setCatalogueLinks(payload.documents || [])
+      setCatalogueUrl(payload.classUrl || payload.directoryUrl || '')
+      setCatalogueNote(payload.notice || '')
+      setMessage((payload.documents || []).length ? 'Official curriculum documents were found.' : 'Open the official catalogue and paste the PDF file address below.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The NERDC curriculum catalogue could not be searched.')
+    } finally {
+      setCatalogueLoading(false)
+    }
+  }
+
+  async function importCurriculum(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!user) return
+    setError('')
+    setMessage('')
+    setImporting(true)
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/curriculum-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ className, subject: subject.trim(), sourceUrl: sourceUrl.trim(), curriculumVersion: year }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; message?: string; title?: string }
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The curriculum PDF could not be imported.')
+      setMessage(payload.message || 'Curriculum indexed successfully.')
+      setSourceUrl('')
+      await loadWorkspace()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not import the official curriculum PDF.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  async function mapChapters() {
+    if (!user || !selectedTextbook || !selectedCurriculum) return
+    setError('')
+    setMessage('')
+    setMapping(true)
+    setChapters([])
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/curriculum-map', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ resourceId: selectedTextbook, curriculumId: selectedCurriculum }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; mapId?: string; chapters?: MappedChapter[]; notice?: string }
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The chapter mapping could not be completed.')
+      const results = payload.chapters || []
+      setMapId(payload.mapId || '')
+      setChapters(results)
+      const defaults: Record<number, number> = {}
+      results.forEach((chapter) => { if (chapter.matches[0]) defaults[chapter.chapterIndex] = chapter.matches[0].entryIndex })
+      setSelectedMatches(defaults)
+      setMessage(payload.notice || 'Chapter mapping completed. Review the suggested matches.')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not map the textbook chapters.')
+    } finally {
+      setMapping(false)
+    }
+  }
+
+  async function generatePack(chapter: MappedChapter) {
+    if (!user || !mapId) return
+    const matchIndex = selectedMatches[chapter.chapterIndex]
+    if (matchIndex === undefined) {
+      setError('Choose a curriculum match for this chapter first.')
+      return
+    }
+    setError('')
+    setMessage('')
+    setGenerating(chapter.chapterIndex)
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/teaching-draft-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ mapId, chapterIndex: chapter.chapterIndex, matchIndex }),
+      })
+      const payload = await response.json() as { ok?: boolean; error?: string; draftId?: string; title?: string; contentMarkdown?: string; message?: string }
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The teaching pack could not be generated.')
+      setActiveDraftId(payload.draftId || '')
+      setDraftTitle(payload.title || 'Teaching pack')
+      setDraftContent(payload.contentMarkdown || '')
+      setMessage(payload.message || 'Draft created. Review and edit it before use.')
+      await loadWorkspace()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the teaching pack draft.')
+    } finally {
+      setGenerating(null)
+    }
+  }
+
+  async function openDraft(draft: TeachingDraft) {
+    setError('')
+    setMessage('')
+    setActiveDraftId(draft.id)
+    setDraftTitle(draft.title)
+    setDraftContent(draft.contentMarkdown || '')
+  }
+
+  async function saveDraft() {
+    if (!activeDraftId) return
+    setSavingDraft(true)
+    setError('')
+    setMessage('')
+    try {
+      const { db } = getFirebaseServices()
+      await updateDoc(doc(db, 'teachingDrafts', activeDraftId), {
+        title: draftTitle.trim() || 'Untitled teaching pack',
+        contentMarkdown: draftContent,
+        updatedAt: serverTimestamp(),
+        reviewStatus: 'teacher_review_required',
+      })
+      setMessage('Your teaching-pack draft has been saved.')
+      await loadWorkspace()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the teaching-pack draft.')
+    } finally {
+      setSavingDraft(false)
+    }
+  }
+
+  const chosenBook = textbooks.find((item) => item.id === selectedTextbook)
+  const chosenCurriculum = curricula.find((item) => item.id === selectedCurriculum)
+
+  return (
+    <section className="curriculum-studio" aria-labelledby="curriculum-studio-title">
+      <div className="admin-section-heading">
+        <div>
+          <span className="overline">NERDC CURRICULUM INTELLIGENCE</span>
+          <h2 id="curriculum-studio-title">Curriculum & teaching studio</h2>
+          <p>Find official Nigerian curriculum PDFs, index their topics and outcomes, match textbook chapters, and prepare editable classroom packs.</p>
+        </div>
+        <span className="discovery-count"><GraduationCap size={15}/> 2025 curriculum</span>
+      </div>
+
+      <div className="curriculum-studio-notice">
+        <BookOpenCheck size={19}/>
+        <div><b>Official curriculum evidence, not guessed alignment.</b><span>Uses NERDC revised curriculum documents for JSS and senior secondary. Suggested matches are based on shared topic language and need a teacher’s review. The first draft builder uses structured templates, not a paid AI model.</span></div>
+      </div>
+
+      <div className="curriculum-studio-grid">
+        <div className="curriculum-studio-panel">
+          <div className="curriculum-studio-heading"><span className="overline">STEP 1</span><h3>Find the official curriculum</h3><p>Choose a class and search the NERDC class catalogue.</p></div>
+          <div className="curriculum-fields">
+            <label>Class<select value={className} onChange={(event) => { setClassName(event.target.value); setCatalogueLinks([]) }}>{classes.map((value) => <option key={value}>{value}</option>)}</select></label>
+            <label>Subject<input value={subject} onChange={(event) => setSubject(event.target.value)} list="curriculum-subject-options" maxLength={100}/><datalist id="curriculum-subject-options">{subjects.map((value) => <option key={value} value={value}/>)}</datalist></label>
+          </div>
+          <button className="button outline" type="button" onClick={() => void discoverCurriculum()} disabled={catalogueLoading}>
+            {catalogueLoading ? <><RefreshCw size={14} className="admin-spin"/> Finding official documents…</> : <><Search size={14}/> Find NERDC curriculum</>}
+          </button>
+          {catalogueNote && <p className="curriculum-catalogue-note">{catalogueNote}</p>}
+          {catalogueUrl && <a className="curriculum-source-link" href={catalogueUrl} target="_blank" rel="noreferrer">Open official NERDC class catalogue <Link2 size={13}/></a>}
+          {catalogueLinks.length > 0 && <div className="curriculum-source-list">{catalogueLinks.map((item) => <button key={item.url} type="button" onClick={() => { setSubject(item.subject); setSourceUrl(item.url) }}><span>{item.subject}</span><small>Use this official PDF</small></button>)}</div>}
+          <form className="curriculum-import-form" onSubmit={importCurriculum}>
+            <label>Official PDF address<input required type="url" value={sourceUrl} onChange={(event) => setSourceUrl(event.target.value)} placeholder="https://lmis.nerdcportals.com.ng/sss_1/necurrdc/6.pdf"/></label>
+            <label>Publication year<input value={year} onChange={(event) => setYear(event.target.value)} pattern="\d{4}(-\d{4})?" required maxLength={9}/></label>
+            <button className="button primary" type="submit" disabled={importing || !sourceUrl.trim()}>
+              {importing ? <><RefreshCw size={14} className="admin-spin"/> Extracting curriculum…</> : <><FileSearch size={14}/> Import and index curriculum</>}
+            </button>
+          </form>
+        </div>
+
+        <div className="curriculum-studio-panel">
+          <div className="curriculum-studio-heading"><span className="overline">CURRICULUM LIBRARY</span><h3>Imported official documents</h3><p>Private records used for chapter matching.</p></div>
+          {loading ? <p className="admin-list-state">Loading curriculum documents…</p> : curricula.length ? (
+            <div className="curriculum-record-list">{curricula.map((item) => <button type="button" className={selectedCurriculum === item.id ? 'curriculum-record selected' : 'curriculum-record'} key={item.id} onClick={() => { setSelectedCurriculum(item.id); setClassName(item.className); setSubject(item.subject) }}><span><b>{item.className} · {item.subject}</b><small>{item.curriculumVersion} · {item.extractedEntryCount || 0} indexed items</small></span><span className="curriculum-record-state">Review pending</span></button>)}</div>
+          ) : <div className="admin-list-state"><FileSearch size={23}/><b>No curriculum PDFs imported yet</b><span>Find an official NERDC document above, then import its PDF link.</span></div>}
+          <a className="curriculum-source-link" href="https://nerdc.gov.ng/content_manager/new_curriculum_home.html" target="_blank" rel="noreferrer">NERDC revised Basic Education curriculum <Link2 size={13}/></a>
+          <a className="curriculum-source-link" href="https://nerdc.gov.ng/content_manager/new_senior_curriculum_home.html" target="_blank" rel="noreferrer">NERDC revised Senior Secondary curriculum <Link2 size={13}/></a>
+        </div>
+      </div>
+
+      <div className="curriculum-studio-panel curriculum-mapping-panel">
+        <div className="curriculum-studio-heading"><span className="overline">STEP 2</span><h3>Map textbook chapters to the curriculum</h3><p>Only imported textbooks with an extracted chapter outline appear here.</p></div>
+        <div className="curriculum-mapping-controls">
+          <label>Textbook<select value={selectedTextbook} onChange={(event) => setSelectedTextbook(event.target.value)}><option value="">Choose an imported textbook</option>{matchingTextbooks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.className}</option>)}</select></label>
+          <label>NERDC curriculum<select value={selectedCurriculum} onChange={(event) => setSelectedCurriculum(event.target.value)}><option value="">Choose an imported curriculum</option>{curricula.filter((item) => item.className === (chosenBook?.className || className) && item.subject.toLowerCase() === (chosenBook?.subject || subject).toLowerCase()).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+          <button className="button primary" type="button" onClick={() => void mapChapters()} disabled={mapping || !selectedTextbook || !selectedCurriculum}>
+            {mapping ? <><RefreshCw size={14} className="admin-spin"/> Mapping chapters…</> : <><Target size={14}/> Match chapters</>}
+          </button>
+        </div>
+        {chosenBook && <p className="curriculum-catalogue-note">Selected: {chosenBook.title} · {chosenBook.className} · {chosenBook.subject}. Choose a curriculum from the same class and subject.</p>}
+        {chapters.length > 0 && <div className="curriculum-match-list">
+          {chapters.map((chapter) => <article className="curriculum-match-card" key={chapter.chapterIndex}>
+            <div className="curriculum-match-title"><div><span>TEXTBOOK CHAPTER · PAGE {chapter.page || '—'}</span><b>{chapter.title}</b></div><span>{Math.round(chapter.bestScore * 100)}% top match</span></div>
+            {chapter.matches.length ? <><label>Suggested NERDC topic / outcome<select value={selectedMatches[chapter.chapterIndex] ?? chapter.matches[0].entryIndex} onChange={(event) => setSelectedMatches((current) => ({ ...current, [chapter.chapterIndex]: Number(event.target.value) }))}>{chapter.matches.map((item) => <option key={item.entryIndex} value={item.entryIndex}>{item.text} · p.{item.page || '—'} · {Math.round(item.score * 100)}%</option>)}</select></label><p className="curriculum-match-evidence">Curriculum evidence: {chapter.matches.find((item) => item.entryIndex === (selectedMatches[chapter.chapterIndex] ?? chapter.matches[0].entryIndex))?.text}</p><button className="button outline small" type="button" onClick={() => void generatePack(chapter)} disabled={generating !== null}>{generating === chapter.chapterIndex ? <><RefreshCw size={13} className="admin-spin"/> Preparing pack…</> : <><Sparkles size={13}/> Build teaching pack draft</>}</button></> : <p className="curriculum-catalogue-note">No strong topic-language match was found. Check the curriculum PDF and add a manual mapping before generating resources.</p>}
+          </article>)}
+        </div>}
+        {!chapters.length && !loading && <div className="curriculum-empty"><BookOpenCheck size={23}/><span>Choose a textbook and its matching curriculum, then run the chapter matcher.</span></div>}
+      </div>
+
+      <div className="curriculum-studio-panel curriculum-draft-panel">
+        <div className="curriculum-studio-heading"><span className="overline">STEP 3</span><h3>Editable teaching-pack drafts</h3><p>Each pack includes a lesson note, objectives, activities, classwork, assessment, assignment and source references.</p></div>
+        {activeDraftId ? <div className="curriculum-draft-editor">
+          <label>Draft title<input value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)}/></label>
+          <label>Teaching pack content (Markdown)<textarea value={draftContent} onChange={(event) => setDraftContent(event.target.value)} rows={20}/></label>
+          <div className="curriculum-draft-actions"><button className="button primary" type="button" onClick={() => void saveDraft()} disabled={savingDraft}>{savingDraft ? 'Saving…' : <><Save size={14}/> Save edits</>}</button><span>Draft is private and not published to the resource library.</span></div>
+        </div> : <div className="curriculum-empty"><Sparkles size={22}/><span>Generate a teaching pack from a matched chapter, or open a previous draft below.</span></div>}
+        {drafts.length > 0 && <div className="curriculum-saved-drafts"><b>Recent teaching packs</b>{drafts.map((draft) => <button type="button" key={draft.id} onClick={() => void openDraft(draft)} className={activeDraftId === draft.id ? 'selected' : ''}><span>{draft.title}</span><small>{draft.className} · {draft.subject} · {draft.status}</small></button>)}</div>}
+      </div>
+
+      {error && <p className="auth-feedback error" role="alert">{error}</p>}
+      {message && <p className="auth-feedback success" role="status">{message}</p>}
+      <div className="curriculum-studio-footer"><GraduationCap size={16}/><span>These are internal drafts. Verify textbook facts, curriculum year, learning outcomes, age suitability, source attribution and teaching sequence before sharing with teachers or publishing. Scanned PDFs may require OCR, which is not enabled in this version.</span></div>
+    </section>
+  )
+}
