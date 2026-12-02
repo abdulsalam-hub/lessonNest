@@ -91,10 +91,26 @@ export default function AdminResources() {
         id: entry.id,
       } as ResourceRecord))
       rows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
-      const publishedRows = rows.filter((row) => row.status === 'published')
+      // Automatically remove legacy unsigned uploads from the public catalogue.
+      // They must be re-uploaded through the signed authenticated flow before republishing.
+      const legacyPublished = rows.filter((row) => row.status === 'published' && !row.publicId)
+      await Promise.all(legacyPublished.map(async (row) => {
+        await updateDoc(doc(db, 'resources', row.id), {
+          status: 'unpublished',
+          secureMigrationRequired: true,
+          updatedAt: serverTimestamp(),
+        })
+        await deleteDoc(doc(db, 'publicResources', row.id))
+        row.status = 'unpublished'
+      }))
+      const publishedRows = rows.filter((row) => row.status === 'published' && Boolean(row.publicId))
       await Promise.all(publishedRows.map((row) => syncPublicResource(db, row)))
       setItems(rows)
-      setMessage('Loaded ' + rows.length + ' resources; ' + publishedRows.length + ' published resource(s) synced to the public catalogue.')
+      setMessage(
+        'Loaded ' + rows.length + ' resources; ' + publishedRows.length +
+        ' secure resource(s) synced. ' + legacyPublished.length +
+        ' legacy upload(s) were unpublished and need a secure replacement.'
+      )
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load resources.')
     } finally {
