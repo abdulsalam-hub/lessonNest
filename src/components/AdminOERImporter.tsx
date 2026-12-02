@@ -117,6 +117,7 @@ export default function AdminOERImporter() {
         resourceId?: string
         title?: string
         licenseCode?: string
+        extractedChapters?: number
       }
       if (!response.ok || !payload.ok) {
         throw new Error(
@@ -125,7 +126,7 @@ export default function AdminOERImporter() {
         )
       }
       setImported((current) => ({ ...current, [item.textbookId]: payload.resourceId || 'imported' }))
-      setMessage(payload.message || 'The open textbook has been imported as a draft.')
+      setMessage(payload.message || ('The open textbook has been imported as a draft. ' + (payload.extractedChapters || 0) + ' chapter heading(s) extracted.'))
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The textbook could not be imported.')
     } finally {
@@ -139,7 +140,7 @@ export default function AdminOERImporter() {
         <div>
           <span className="overline">CONTROLLED OPEN-RESOURCE IMPORT</span>
           <h2 id="oer-importer-title">Import open textbooks</h2>
-          <p>Find commercially reusable open textbooks, download the PDF from its publisher and prepare a private LessonNest draft.</p>
+          <p>Find reusable open textbooks, securely download the publisher PDF, extract its chapter outline and prepare a private LessonNest draft.</p>
         </div>
         <span className="discovery-count"><FileCheck2 size={15}/> Licence screened</span>
       </div>
