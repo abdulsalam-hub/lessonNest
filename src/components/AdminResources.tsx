@@ -410,8 +410,8 @@ export default function AdminResources() {
           <label className="admin-form-wide">Topics (separate with commas)<input value={form.topics} onChange={(e) => setForm({ ...form, topics: e.target.value })} placeholder="Number bases, Indices, Logarithms"/></label>
           <label className="admin-form-wide admin-file-field">
             <span>{editingId ? 'Replace file (optional)' : 'Teaching material file (PDF, DOC, DOCX, PPT, PPTX)'}</span>
-            <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" required={!editingId} onChange={(e) => setFile(e.target.files?.[0] || null)}/>
-            <small>{file ? file.name : 'Maximum file size: 10 MB. Files are uploaded as authenticated private assets.'}</small>
+            <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" required={!editingId} disabled={editingOpenLicensed} onChange={(e) => setFile(e.target.files?.[0] || null)}/>
+            <small>{editingOpenLicensed ? 'The imported open textbook is kept unchanged so its recorded source and checksum remain accurate. Upload a modified version as a separate original resource.' : file ? file.name : 'Maximum file size: 10 MB. Files are uploaded as authenticated private assets.'}</small>
           </label>
         </div>
         <button className="button primary" type="submit" disabled={saving}>
