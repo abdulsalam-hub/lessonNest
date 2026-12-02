@@ -130,3 +130,22 @@ Official starting points:
 ### Extraction limitations
 
 This version extracts the PDF text layer; image-only/scanned PDFs are flagged and are not OCR-processed. Automatic chapter detection is heuristic, so administrators must verify chapter titles and page references. The NERDC class page may require interactive portal access; when it cannot be read automatically, paste only the relevant official subject section into the evidence box. AI mapping and generated notes are suggestions, not official NERDC approval.
+
+
+## NERDC Curriculum Studio
+
+The admin workspace includes a controlled curriculum workflow for Nigerian secondary teaching resources:
+
+1. Discover class-level curriculum documents from the official NERDC revised-curriculum directories.
+2. Import a direct official NERDC PDF URL for JSS1–JSS3 or SS1–SS3. The importer accepts only HTTPS links on approved NERDC domains, follows same-domain redirects, enforces a 20 MB limit, and checks the PDF signature.
+3. Extract readable PDF text, page numbers, curriculum topic/outcome entries and textbook chapter headings. Image-only scanned PDFs are not OCR-processed in this version.
+4. Match textbook chapter titles and excerpts with imported curriculum entries using transparent keyword overlap. Scores are suggestions, not semantic-AI judgments or official curriculum approval.
+5. Generate an editable private teaching-pack draft with lesson objectives, lesson development, classwork, assessment, assignment, textbook page references and source attribution.
+
+The first draft builder is template-based and does not call a paid AI provider. If a curriculum PDF does not expose text, it will need a text-based official PDF or a future OCR workflow. Every draft requires teacher review for correct class/subject alignment, outcomes, factual accuracy, learner suitability and attribution. Curriculum records and textbook extracts remain in admin-only Firestore collections. Generated packs are private drafts and are not automatically published.
+
+NERDC revised curriculum sources:
+- Basic Education: https://nerdc.gov.ng/content_manager/new_curriculum_home.html
+- Senior Secondary: https://nerdc.gov.ng/content_manager/new_senior_curriculum_home.html
+
+Use curriculum documents as internal alignment references. Do not present LessonNest as a NERDC-approved or endorsed publisher, and do not republish substantial verbatim curriculum text.
