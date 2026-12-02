@@ -42,6 +42,11 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /resourceCandidates/{candidateId} {
+      // Only administrators may create and manage external source references.
+      allow read, create, update, delete: if isAdmin();
+    }
+
     match /purchases/{purchaseId} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow write: if false;
