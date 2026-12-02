@@ -289,8 +289,8 @@ export default function AdminCurriculumStudio() {
     setDraftContent(draft.contentMarkdown || '')
   }
 
-  async function saveDraft() {
-    if (!activeDraftId) return
+  async function saveDraft(): Promise<boolean> {
+    if (!activeDraftId) return false
     setSavingDraft(true)
     setError('')
     setMessage('')
