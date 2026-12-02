@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { isIP } from 'node:net'
 import { FieldValue } from 'firebase-admin/firestore'
 import { getFirebaseAdminAuth, getFirebaseAdminDb } from '../server/firebaseAdmin.js'
+import { extractPdfStructure } from '../server/pdfText.js'
 
 export const config = { maxDuration: 60 }
 
@@ -342,6 +343,14 @@ export default async function handler(req: any, res: any) {
     })
   }
 
+  let pdfExtraction: Awaited<ReturnType<typeof extractPdfStructure>> | null = null
+  let extractionError = ''
+  try {
+    pdfExtraction = await extractPdfStructure(downloaded.bytes, { maxPages: 240, maxLines: 18000 })
+  } catch (error) {
+    extractionError = error instanceof Error ? error.message.slice(0, 240) : 'PDF text extraction failed.'
+  }
+
   const cloudName = process.env.CLOUDINARY_CLOUD_NAME
   const apiKey = process.env.CLOUDINARY_API_KEY
   const apiSecret = process.env.CLOUDINARY_API_SECRET
@@ -448,13 +457,43 @@ export default async function handler(req: any, res: any) {
     updatedAt: FieldValue.serverTimestamp(),
   })
 
+  if (pdfExtraction) {
+    await db.collection('resourceExtracts').doc(resourceRef.id).set({
+      resourceId: resourceRef.id,
+      sourceProvider: 'Open Textbook Library',
+      sourceId: String(textbookId),
+      sourceUrl: downloaded.resolvedUrl,
+      pageCount: pdfExtraction.pageCount,
+      chapterOutline: pdfExtraction.chapters,
+      extractedLineCount: pdfExtraction.lines.length,
+      extractionStatus: pdfExtraction.chapters.length ? 'chapters_found' : 'text_extracted_no_clear_chapters',
+      extractedBy: adminUid,
+      extractedAt: FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
+    })
+  } else {
+    await db.collection('resourceExtracts').doc(resourceRef.id).set({
+      resourceId: resourceRef.id,
+      sourceProvider: 'Open Textbook Library',
+      sourceId: String(textbookId),
+      sourceUrl: downloaded.resolvedUrl,
+      extractionStatus: 'failed',
+      extractionError,
+      extractedBy: adminUid,
+      extractedAt: FieldValue.serverTimestamp(),
+    })
+  }
+
   return res.status(200).json({
     ok: true,
-    message: 'The PDF was downloaded, its catalogue licence was checked, and a private LessonNest draft was created. Confirm the publisher licence, attribution and Nigerian curriculum fit before publishing.',
+    message: 'The PDF was downloaded, its catalogue licence was checked, and a private LessonNest draft was created. ' +
+      (pdfExtraction ? pdfExtraction.chapters.length + ' chapter heading(s) extracted.' : 'The PDF was imported, but automatic chapter extraction did not complete.') +
+      ' Confirm the publisher licence, attribution and Nigerian curriculum fit before publishing.',
     resourceId: resourceRef.id,
     title,
     bytes: downloaded.bytes.byteLength,
     licenseCode: license.code,
+    extractedChapters: pdfExtraction?.chapters.length || 0,
     sha256,
   })
 }
