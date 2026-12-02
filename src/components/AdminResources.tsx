@@ -73,6 +73,7 @@ export default function AdminResources() {
       state: item.state || '',
       kind: item.kind,
       price: item.price,
+      fileFormat: item.fileFormat || '',
       description: item.description,
       topics: item.topics || [],
       updatedAt: serverTimestamp(),
