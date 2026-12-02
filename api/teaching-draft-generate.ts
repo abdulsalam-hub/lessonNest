@@ -50,6 +50,9 @@ export default async function handler(req: any, res: any) {
     const resource = resourceSnapshot.data() || {}
     const extract = extractSnapshot.data() || {}
     const curriculum = curriculumSnapshot.data() || {}
+    if (resource.isOpenLicensed !== true || resource.licenseReviewStatus !== 'approved' || !resource.verifiedLicenseIdentifier) {
+      return res.status(409).json({ ok: false, error: 'Confirm the source textbook licence and exact version in Resource Management before generating an adapted teaching pack.' })
+    }
     const chapterExcerpt = clean(chapter.excerpt, 900)
     const topic = clean(selectedMatch.text || chapter.title, 180)
     const title = 'Lesson Note: ' + clean(chapter.title, 100)
