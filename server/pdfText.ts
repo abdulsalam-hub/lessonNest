@@ -19,7 +19,7 @@ export async function extractPdfStructure(
   const maxLines = options.maxLines || 18000
 
   try {
-    const result = await parser.getText({ first: maxPages, itemJoiner: ' ' })
+    const result = await parser.getText({ first: 1, last: maxPages, itemJoiner: ' ' })
     pageCount = result.total
     for (const page of result.pages) {
       for (const rawLine of page.text.split(/\r?\n/)) {
