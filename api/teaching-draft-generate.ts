@@ -159,6 +159,7 @@ export default async function handler(req: any, res: any) {
       curriculumPage,
       curriculumId: String(map.curriculumId || ''),
       curriculumVersion: String(curriculum.curriculumVersion || ''),
+      curriculumReviewNote: String(curriculum.reviewNote || ''),
       curriculumSourceUrl: String(curriculum.sourceUrl || ''),
       textbookResourceId: String(map.resourceId || ''),
       textbookTitle: String(resource.title || ''),
