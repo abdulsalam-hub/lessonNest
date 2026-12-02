@@ -14,6 +14,13 @@ const ALLOWED_HOSTS = new Set([
 
 function safeCurriculumUrl(value: string) {
   const url = new URL(value)
+  if (url.hostname.toLowerCase() === 'lmis.nerdcportals.com.ng' && /\/viewer\.html$/i.test(url.pathname)) {
+    const file = url.searchParams.get('file') || ''
+    if (/^[a-z0-9_-]+\.pdf$/i.test(file)) {
+      url.pathname = url.pathname.replace(/viewer\.html$/i, file)
+      url.search = ''
+    }
+  }
   if (url.protocol !== 'https:' || url.username || url.password || url.port) {
     throw new Error('Use a secure HTTPS curriculum PDF link from NERDC.')
   }
@@ -80,7 +87,7 @@ export default async function handler(req: any, res: any) {
   }
   const match = typeof req.headers?.authorization === 'string'
     ? req.headers.authorization.match(/^Bearer\s+(.+)$/i) : null
-  if (!match?.[1]) return res.status(401).json({ ok: false, error: 'Administrator sign-in is required.' }
+  if (!match?.[1]) return res.status(401).json({ ok: false, error: 'Administrator sign-in is required.' })
 
   let adminUid = ''
   try {
