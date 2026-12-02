@@ -42,7 +42,7 @@ export default async function handler(req: any, res: any) {
 
   const timestamp = Math.floor(Date.now() / 1000)
   const folder = 'lessonnest/resources'
-  const publicId = 'resource-' + randomUUID()
+  const publicId = 'resource-' + randomUUID() + '.' + extension
   const type = 'authenticated'
   const signedParameters: Record<string, string | number> = {
     folder,
