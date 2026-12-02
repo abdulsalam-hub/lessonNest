@@ -3,7 +3,8 @@ import {
   addDoc, collection, deleteDoc, doc, getDocs, serverTimestamp, setDoc, updateDoc,
 } from 'firebase/firestore'
 import { getFirebaseServices } from '../lib/firebase'
-import { Plus, Save, UploadCloud, RefreshCw, Pencil, Eye, EyeOff, FileText } from 'lucide-react'
+import { useAuth } from '../context/AuthContext'
+import { Plus, Save, UploadCloud, RefreshCw, Pencil, Eye, EyeOff, FileText, ShieldCheck } from 'lucide-react'
 
 type ResourceStatus = 'draft' | 'published' | 'unpublished'
 type ResourceRecord = {
@@ -21,6 +22,8 @@ type ResourceRecord = {
   status: ResourceStatus
   fileUrl?: string
   fileName?: string
+  publicId?: string
+  fileFormat?: string
   createdAt?: { toMillis?: () => number } | null
 }
 
@@ -43,10 +46,8 @@ const emptyForm: FormState = {
   price: '0', description: '', topics: '',
 }
 
-const cloudName = import.meta.env.VITE_CLOUDINARY_CLOUD_NAME?.trim()
-const uploadPreset = import.meta.env.VITE_CLOUDINARY_UPLOAD_PRESET?.trim()
-
 export default function AdminResources() {
+  const { user } = useAuth()
   const [items, setItems] = useState<ResourceRecord[]>([])
   const [form, setForm] = useState<FormState>(emptyForm)
   const [file, setFile] = useState<File | null>(null)
@@ -62,7 +63,7 @@ export default function AdminResources() {
       await deleteDoc(publicRef)
       return
     }
-    // Deliberately publish catalogue metadata only. Never copy fileUrl or fileName.
+    // Deliberately publish catalogue metadata only. Never copy fileUrl, publicId or fileName.
     await setDoc(publicRef, {
       title: item.title,
       subject: item.subject,
@@ -92,7 +93,7 @@ export default function AdminResources() {
       const publishedRows = rows.filter((row) => row.status === 'published')
       await Promise.all(publishedRows.map((row) => syncPublicResource(db, row)))
       setItems(rows)
-      setMessage(`Loaded ${rows.length} resources; ${publishedRows.length} published resource(s) synced to the public catalogue.`)
+      setMessage('Loaded ' + rows.length + ' resources; ' + publishedRows.length + ' published resource(s) synced to the public catalogue.')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load resources.')
     } finally {
@@ -109,22 +110,61 @@ export default function AdminResources() {
   }
 
   const uploadFile = async (selectedFile: File) => {
-    if (!cloudName || !uploadPreset) {
-      throw new Error('Cloudinary is not configured yet. Add the two LessonNest Cloudinary environment variables in Vercel.')
+    if (!user) throw new Error('Your administrator session has expired. Please sign in again.')
+
+    const token = await user.getIdToken()
+    const signatureResponse = await fetch('/api/cloudinary-signature', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+      },
+      body: JSON.stringify({ fileName: selectedFile.name }),
+    })
+    const signature = await signatureResponse.json() as {
+      ok?: boolean
+      error?: string
+      cloudName?: string
+      apiKey?: string
+      timestamp?: number
+      folder?: string
+      publicId?: string
+      type?: string
+      resourceType?: string
+      signature?: string
     }
+    if (!signatureResponse.ok || !signature.ok || !signature.cloudName || !signature.signature) {
+      throw new Error(signature.error || 'The secure upload could not be authorised.')
+    }
+
     const body = new FormData()
     body.append('file', selectedFile)
-    body.append('upload_preset', uploadPreset)
-    body.append('folder', 'lessonnest/resources')
-    const response = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/raw/upload`, {
+    body.append('api_key', signature.apiKey || '')
+    body.append('timestamp', String(signature.timestamp))
+    body.append('folder', signature.folder || '')
+    body.append('public_id', signature.publicId || '')
+    body.append('type', signature.type || 'authenticated')
+    body.append('signature', signature.signature)
+
+    const response = await fetch('https://api.cloudinary.com/v1_1/' + signature.cloudName + '/raw/upload', {
       method: 'POST',
       body,
     })
-    const result = await response.json() as { secure_url?: string; original_filename?: string; error?: { message?: string } }
-    if (!response.ok || !result.secure_url) {
-      throw new Error(result.error?.message || 'Cloudinary could not upload this file.')
+    const result = await response.json() as {
+      secure_url?: string
+      public_id?: string
+      format?: string
+      error?: { message?: string }
     }
-    return { fileUrl: result.secure_url, fileName: selectedFile.name }
+    if (!response.ok || !result.secure_url || !result.public_id) {
+      throw new Error(result.error?.message || 'Secure Cloudinary upload failed.')
+    }
+    return {
+      fileUrl: result.secure_url,
+      publicId: result.public_id,
+      fileFormat: result.format || selectedFile.name.split('.').pop() || '',
+      fileName: selectedFile.name,
+    }
   }
 
   const saveResource = async (event: FormEvent<HTMLFormElement>) => {
@@ -133,10 +173,6 @@ export default function AdminResources() {
     setMessage('')
     if (!editingId && !file) {
       setError('Choose a PDF or document to upload.')
-      return
-    }
-    if (!editingId && (!cloudName || !uploadPreset)) {
-      setError('Cloudinary is not configured yet. Add the LessonNest Cloudinary settings in Vercel first.')
       return
     }
     if (file && file.size > 10 * 1024 * 1024) {
@@ -152,7 +188,7 @@ export default function AdminResources() {
     setSaving(true)
     try {
       const { db } = getFirebaseServices()
-      const uploaded: { fileUrl?: string; fileName?: string } = file ? await uploadFile(file) : {}
+      const uploaded = file ? await uploadFile(file) : {}
       const data = {
         title: form.title.trim(),
         subject: form.subject.trim(),
@@ -164,21 +200,24 @@ export default function AdminResources() {
         price,
         description: form.description.trim(),
         topics: form.topics.split(',').map((topic) => topic.trim()).filter(Boolean),
-        ...(uploaded.fileUrl ? uploaded : {}),
+        ...uploaded,
         updatedAt: serverTimestamp(),
       }
       if (editingId) {
         await updateDoc(doc(db, 'resources', editingId), data)
-        const updatedItem = { ...items.find((item) => item.id === editingId)!, ...data } as ResourceRecord
-        if (updatedItem.status === 'published') await syncPublicResource(db, updatedItem)
-        setMessage('Resource details updated.')
+        const existing = items.find((item) => item.id === editingId)
+        if (existing) {
+          const updatedItem = { ...existing, ...data } as ResourceRecord
+          if (updatedItem.status === 'published') await syncPublicResource(db, updatedItem)
+        }
+        setMessage(file ? 'Resource details and secure file updated.' : 'Resource details updated.')
       } else {
         await addDoc(collection(db, 'resources'), {
           ...data,
           status: 'draft',
           createdAt: serverTimestamp(),
         })
-        setMessage('Resource uploaded and saved as a draft. Review it before publishing.')
+        setMessage('Resource securely uploaded and saved as a draft. Review it before publishing.')
       }
       resetForm()
       await loadResources()
@@ -212,6 +251,10 @@ export default function AdminResources() {
   const changeStatus = async (item: ResourceRecord, status: ResourceStatus) => {
     setError('')
     setMessage('')
+    if (status === 'published' && !item.publicId) {
+      setError('This resource does not have a secure authenticated file yet. Edit it, replace the file using the secure uploader, save, then publish it.')
+      return
+    }
     try {
       const { db } = getFirebaseServices()
       await updateDoc(doc(db, 'resources', item.id), {
@@ -219,7 +262,7 @@ export default function AdminResources() {
         updatedAt: serverTimestamp(),
       })
       await syncPublicResource(db, { ...item, status })
-      setMessage(`“${item.title}” is now ${status}.`)
+      setMessage('“' + item.title + '” is now ' + status + '.')
       await loadResources()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update resource status.')
@@ -261,13 +304,15 @@ export default function AdminResources() {
           <label className="admin-form-wide admin-file-field">
             <span>{editingId ? 'Replace file (optional)' : 'Teaching material file (PDF, DOC, DOCX, PPT, PPTX)'}</span>
             <input type="file" accept=".pdf,.doc,.docx,.ppt,.pptx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" required={!editingId} onChange={(e) => setFile(e.target.files?.[0] || null)}/>
-            <small>{file ? file.name : 'Maximum file size: 10 MB.'}</small>
+            <small>{file ? file.name : 'Maximum file size: 10 MB. Files are uploaded as authenticated private assets.'}</small>
           </label>
         </div>
         <button className="button primary" type="submit" disabled={saving}>
           {saving ? 'Saving resource…' : <><UploadCloud size={16}/> {editingId ? 'Save changes' : 'Upload resource as draft'}</>}
         </button>
       </form>
+
+      <div className="admin-secure-note"><ShieldCheck size={17}/><span>New uploads use a server-generated signature and Cloudinary authenticated delivery. Older uploads made with the unsigned preset must be replaced before they can be published again.</span></div>
 
       <div className="admin-resource-list-heading">
         <h3>All teaching resources <span>{items.length}</span></h3>
@@ -280,10 +325,12 @@ export default function AdminResources() {
           {items.map((item) => (
             <article className="admin-resource-row" key={item.id}>
               <div className="admin-resource-main">
-                <span className={`admin-resource-status status-${item.status || 'draft'}`}>{item.status || 'draft'}</span>
+                <span className={'admin-resource-status status-' + (item.status || 'draft')}>{item.status || 'draft'}</span>
                 <h4>{item.title}</h4>
                 <p>{item.className} · {item.subject} · {item.term} · ₦{Number(item.price || 0).toLocaleString('en-NG')}</p>
                 {item.fileName && <small>{item.fileName}</small>}
+                {!item.publicId && item.fileUrl && <small className="legacy-file-warning">Legacy public upload — replace with a secure upload.</small>}
+                {item.publicId && <small className="secure-file-label">Authenticated file stored securely.</small>}
               </div>
               <div className="admin-resource-actions">
                 <button type="button" className="button outline small" onClick={() => startEdit(item)}><Pencil size={14}/> Edit</button>
