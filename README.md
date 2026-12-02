@@ -102,3 +102,31 @@ The administrator must also compare the textbook contents with the selected Nige
 The admin resource list includes separate Confirm licence and Confirm curriculum actions. Each approval requires a specific review note. Publishing an imported OER is blocked until both checks are approved. OER items remain locked at ₦0 and are displayed with attribution, licence conditions and links to the original source. They must not be placed behind paid download restrictions.
 
 Automatic import supports only the three allowlisted catalogue labels. Google Books and Open Library remain discovery references; free-to-view records from those services are not treated as permission to download or republish files.
+
+
+## OER Curriculum & Lesson Studio
+
+LessonNest can turn an imported, licence-screened Open Textbook Library PDF into a private teaching-resource draft:
+
+1. Extract chapter headings and page references from text-based PDFs (up to 320 pages and 20 MB).
+2. Locate the NERDC class curriculum page for JSS1–JSS3 or SS1–SSS3. If the portal requires an interactive sign-in or does not expose the selected subject, the administrator pastes the applicable themes, topics and learning outcomes from the official source.
+3. Map textbook chapters against the supplied curriculum evidence with Gemini. Matches are labelled strong, partial or unmatched, with a confidence estimate and short evidence.
+4. Generate one structured lesson note at a time (objectives, prior knowledge, materials, lesson steps, explanations, examples, assessment, answer guide and assignment).
+5. Save the result as a private open-resource draft. It inherits the source textbook's licence and attribution and must pass the separate licence, curriculum and content review gates before publication.
+
+### AI configuration
+
+Set `GEMINI_API_KEY` as a server-side Vercel environment variable (never a `VITE_` variable). A Gemini API key can be created in Google AI Studio. The free tier has usage limits and may change; requests can fail when quota is exhausted. See the [Gemini API pricing page](https://ai.google.dev/gemini-api/docs/pricing).
+
+### Curriculum integrity
+
+The workflow uses NERDC's official revised Basic Education and Senior Secondary curriculum pages. It records the curriculum URL and edition and does not invent official themes or learning outcomes when source evidence is missing. NERDC's 2026 guidelines confirm the approved JSS subject offering and the five core/compulsory SSS subjects. The revised curriculum is being implemented in three-year cycles; administrators must confirm the cohort/version relevant to the selected class before approving alignment.
+
+Official starting points:
+- [NERDC revised Basic Education Curriculum](https://nerdc.gov.ng/content_manager/new_curriculum_home.html)
+- [NERDC revised Senior Secondary Education Curriculum](https://nerdc.gov.ng/content_manager/new_senior_curriculum_home.html)
+- [NERDC e-Curriculum browser](https://www.nerdc.org.ng/CurriculumView.aspx)
+
+### Extraction limitations
+
+This version extracts the PDF text layer; image-only/scanned PDFs are flagged and are not OCR-processed. Automatic chapter detection is heuristic, so administrators must verify chapter titles and page references. The NERDC class page may require interactive portal access; when it cannot be read automatically, paste only the relevant official subject section into the evidence box. AI mapping and generated notes are suggestions, not official NERDC approval.
