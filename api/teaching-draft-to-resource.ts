@@ -99,7 +99,7 @@ export default async function handler(req: any, res: any) {
       attributionText,
       sourceUrl: clean(source.sourceUrl, 1000),
       catalogueUrl: clean(source.catalogueUrl, 1000),
-      sourceProvider: 'Open Textbook Library',
+      sourceProvider: 'LessonNest OER adaptation',
       sourceId: clean(source.sourceId, 100),
       derivedFromResourceId: sourceId,
       derivedFromTitle: clean(source.title, 180),
