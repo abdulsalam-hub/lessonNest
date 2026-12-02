@@ -304,8 +304,10 @@ export default function AdminCurriculumStudio() {
       })
       setMessage('Your teaching-pack draft has been saved.')
       await loadWorkspace()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save the teaching-pack draft.')
+      return false
     } finally {
       setSavingDraft(false)
     }
