@@ -1,3 +1,5 @@
+import { PDFParse } from 'pdf-parse'
+
 export type PdfLine = { page: number; text: string }
 
 export type PdfExtraction = {
@@ -10,40 +12,26 @@ export async function extractPdfStructure(
   input: Uint8Array,
   options: { maxPages?: number; maxLines?: number } = {},
 ): Promise<PdfExtraction> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs') as any
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(input),
-    useSystemFonts: true,
-    isEvalSupported: false,
-    disableFontFace: true,
-  })
-  const pdf = await loadingTask.promise
-  const maxPages = Math.min(options.maxPages || 240, pdf.numPages)
-  const maxLines = options.maxLines || 18000
+  const parser = new PDFParse({ data: Buffer.from(input) })
   const lines: PdfLine[] = []
+  let pageCount = 0
+  const maxPages = Math.min(options.maxPages || 240, 240)
+  const maxLines = options.maxLines || 18000
 
   try {
-    for (let pageNumber = 1; pageNumber <= maxPages && lines.length < maxLines; pageNumber += 1) {
-      const page = await pdf.getPage(pageNumber)
-      const content = await page.getTextContent()
-      let current = ''
-      for (const item of content.items as any[]) {
-        if (typeof item.str !== 'string') continue
-        const value = item.str.replace(/\s+/g, ' ').trim()
-        if (value) current += (current ? ' ' : '') + value
-        if (item.hasEOL && current.trim()) {
-          lines.push({ page: pageNumber, text: current.trim().slice(0, 1200) })
-          current = ''
-          if (lines.length >= maxLines) break
-        }
+    const result = await parser.getText({ first: maxPages, itemJoiner: ' ' })
+    pageCount = result.total
+    for (const page of result.pages) {
+      for (const rawLine of page.text.split(/\r?\n/)) {
+        const text = rawLine.replace(/\s+/g, ' ').trim()
+        if (!text) continue
+        lines.push({ page: page.num, text: text.slice(0, 1200) })
+        if (lines.length >= maxLines) break
       }
-      if (current.trim() && lines.length < maxLines) {
-        lines.push({ page: pageNumber, text: current.trim().slice(0, 1200) })
-      }
-      page.cleanup()
+      if (lines.length >= maxLines) break
     }
   } finally {
-    await pdf.destroy()
+    await parser.destroy()
   }
 
   const headingPattern = /^(?:chapter|unit|module|lesson|theme|topic)\s+(?:\d+|[ivxlcdm]+)(?:\s*[:.)–-]\s*|\s+)(.{2,130})?$/i
@@ -68,7 +56,7 @@ export async function extractPdfStructure(
     if (chapters.length >= 180) break
   }
 
-  return { pageCount: pdf.numPages, lines, chapters }
+  return { pageCount, lines, chapters }
 }
 
 export function extractCurriculumEntries(lines: PdfLine[]) {
