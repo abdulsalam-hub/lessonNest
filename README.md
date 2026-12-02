@@ -80,3 +80,25 @@ Deploy Firestore rules:
 ~~~bash
 firebase deploy --only firestore:rules --project lessonnest-234
 ~~~
+
+
+## Controlled open-textbook importer
+
+The admin workspace includes an Open Textbook Library importer.
+
+1. Search the Open Textbook Library catalogue by subject or topic.
+2. Search results are limited to catalogue labels Attribution (CC BY), Attribution-ShareAlike (CC BY-SA), and No Rights Reserved (CC0), with a PDF format record.
+3. The server re-fetches the individual catalogue record before each import and rejects licences outside this allowlist.
+4. The importer looks for a PDF on the publisher's own HTTPS origin only. Cross-site file redirects are blocked, the PDF signature is checked, and files larger than 20 MB are rejected.
+5. The unchanged PDF is uploaded server-to-server to Cloudinary as an authenticated raw asset.
+6. A zero-priced draft is created with author, publisher, original source, catalogue record, licence label, attribution text and a SHA-256 file checksum.
+
+### Required review before publishing
+
+The catalogue identifies the licence category, but it does not always state the exact version or clear every third-party element. The administrator must open the publisher page and imported PDF, confirm the exact licence and attribution, and check any excluded third-party material.
+
+The administrator must also compare the textbook contents with the selected Nigerian class, subject and term. The Open Textbook Library mainly catalogues higher-education textbooks, so imported books are marked as supplementary resources and are not automatically treated as NERDC-aligned schemes or lesson notes.
+
+The admin resource list includes separate Confirm licence and Confirm curriculum actions. Each approval requires a specific review note. Publishing an imported OER is blocked until both checks are approved. OER items remain locked at ₦0 and are displayed with attribution, licence conditions and links to the original source. They must not be placed behind paid download restrictions.
+
+Automatic import supports only the three allowlisted catalogue labels. Google Books and Open Library remain discovery references; free-to-view records from those services are not treated as permission to download or republish files.
