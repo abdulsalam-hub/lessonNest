@@ -316,6 +316,34 @@ export default function AdminResources() {
       setError('A specific review note is required before this approval can be recorded.')
       return
     }
+    let verifiedLicenseUrl = item.licenseUrl || ''
+    let verifiedLicenseName = item.licenseName || ''
+    let verifiedLicenseTerms = item.licenseTerms || ''
+    if (field === 'licenseReviewStatus') {
+      const expectedPattern = item.licenseCode === 'CC BY'
+        ? /^CC BY (1\.0|2\.0|2\.5|3\.0|4\.0)( International)?$/i
+        : item.licenseCode === 'CC BY-SA'
+          ? /^CC BY-SA (1\.0|2\.0|2\.5|3\.0|4\.0)( International)?$/i
+          : /^CC0 1\.0$/i
+      if (!expectedPattern.test(reviewNote)) {
+        setError('Enter the exact verified licence identifier: CC BY 4.0, CC BY-SA 4.0, or CC0 1.0. Use the version shown by the publisher.')
+        return
+      }
+      const version = reviewNote.match(/(1\.0|2\.0|2\.5|3\.0|4\.0)/i)?.[1]
+      verifiedLicenseUrl = item.licenseCode === 'CC0'
+        ? 'https://creativecommons.org/publicdomain/zero/1.0/'
+        : 'https://creativecommons.org/licenses/' + (item.licenseCode === 'CC BY-SA' ? 'by-sa' : 'by') + '/' + version + '/'
+      verifiedLicenseName = item.licenseCode === 'CC BY'
+        ? 'Creative Commons Attribution'
+        : item.licenseCode === 'CC BY-SA'
+          ? 'Creative Commons Attribution-ShareAlike'
+          : 'CC0 / No Rights Reserved'
+      verifiedLicenseTerms = item.licenseCode === 'CC BY'
+        ? 'Commercial redistribution and adaptation are permitted with attribution under the verified licence shown above. Follow the licence and retain required notices.'
+        : item.licenseCode === 'CC BY-SA'
+          ? 'Commercial redistribution and adaptation are permitted with attribution. Adaptations must be distributed under the same or a compatible licence, and required notices must be retained.'
+          : 'The verified CC0 1.0 dedication waives copyright and related rights to the extent permitted by law. Retain bibliographic attribution as good scholarly practice.'
+    }
     setError('')
     setMessage('')
     try {
@@ -327,6 +355,9 @@ export default function AdminResources() {
         ...(field === 'licenseReviewStatus' ? {
           verifiedLicenseIdentifier: reviewNote,
           licenseVersionKnown: true,
+          licenseName: verifiedLicenseName,
+          licenseUrl: verifiedLicenseUrl,
+          licenseTerms: verifiedLicenseTerms,
           rightsReviewNotes: reviewNote,
         } : {
           curriculumAlignmentNote: reviewNote,
