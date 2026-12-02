@@ -103,7 +103,7 @@ export default function AdminCurriculumStudio() {
       curriculumRows.sort((a, b) => (b.importedAt?.toMillis?.() ?? 0) - (a.importedAt?.toMillis?.() ?? 0))
       const resourceRows = resourceSnapshot.docs
         .map((entry) => ({ ...entry.data(), id: entry.id } as TextbookRecord))
-        .filter((entry) => Boolean(entry.sourceProvider === 'Open Textbook Library' || entry.sourceId))
+        .filter((entry) => Boolean(entry.sourceProvider === 'Open Textbook Library' || entry.sourceId) && !entry.derivedFromResourceId)
       resourceRows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
       const draftRows = draftSnapshot.docs.map((entry) => ({ ...entry.data(), id: entry.id } as TeachingDraft))
       draftRows.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
