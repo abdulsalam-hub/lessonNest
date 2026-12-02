@@ -30,6 +30,8 @@ type ResourceRecord = {
   licenseName?: string
   licenseCatalogLabel?: string
   licenseUrl?: string
+  licenseTerms?: string
+  catalogueUrl?: string
   attributionText?: string
   sourceUrl?: string
   sourceProvider?: string
