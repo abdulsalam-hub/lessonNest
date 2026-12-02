@@ -14,6 +14,7 @@ type CurriculumRecord = {
   pageCount?: number
   extractedEntryCount?: number
   reviewStatus?: string
+  reviewNote?: string
   importedAt?: { toMillis?: () => number } | null
 }
 
@@ -195,6 +196,37 @@ export default function AdminCurriculumStudio() {
     }
   }
 
+  async function verifyCurriculum(item: CurriculumRecord) {
+    if (!user) return
+    const confirmed = window.confirm(
+      'Have you opened the original NERDC PDF and confirmed that it is for ' +
+      item.className + ' ' + item.subject + ', and that its publication year/version is ' +
+      item.curriculumVersion + '? Do not approve if the cover page or contents are unclear.'
+    )
+    if (!confirmed) return
+    const note = window.prompt('Record what you checked (for example: cover page confirms JSS1 Mathematics, revised 2025 edition).')?.trim()
+    if (!note || note.length < 8) {
+      setError('Enter a specific source-verification note before approving this curriculum document.')
+      return
+    }
+    setError('')
+    setMessage('')
+    try {
+      const { db } = getFirebaseServices()
+      await updateDoc(doc(db, 'curriculumStandards', item.id), {
+        reviewStatus: 'approved',
+        reviewNote: note.slice(0, 500),
+        reviewedBy: user.uid,
+        reviewedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+      setMessage('NERDC curriculum source verified. Chapter matching is now enabled for this document.')
+      await loadWorkspace()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not verify this curriculum document.')
+    }
+  }
+
   async function mapChapters() {
     if (!user || !selectedTextbook || !selectedCurriculum) return
     setError('')
@@ -359,8 +391,9 @@ export default function AdminCurriculumStudio() {
         <div className="curriculum-studio-panel">
           <div className="curriculum-studio-heading"><span className="overline">CURRICULUM LIBRARY</span><h3>Imported official documents</h3><p>Private records used for chapter matching.</p></div>
           {loading ? <p className="admin-list-state">Loading curriculum documents…</p> : curricula.length ? (
-            <div className="curriculum-record-list">{curricula.map((item) => <button type="button" className={selectedCurriculum === item.id ? 'curriculum-record selected' : 'curriculum-record'} key={item.id} onClick={() => { setSelectedCurriculum(item.id); setClassName(item.className); setSubject(item.subject) }}><span><b>{item.className} · {item.subject}</b><small>{item.curriculumVersion} · {item.extractedEntryCount || 0} indexed items</small></span><span className="curriculum-record-state">Review pending</span></button>)}</div>
+            <div className="curriculum-record-list">{curricula.map((item) => <button type="button" className={selectedCurriculum === item.id ? 'curriculum-record selected' : 'curriculum-record'} key={item.id} onClick={() => { setSelectedCurriculum(item.id); setClassName(item.className); setSubject(item.subject) }}><span><b>{item.className} · {item.subject}</b><small>{item.curriculumVersion} · {item.extractedEntryCount || 0} indexed items</small></span><span className={'curriculum-record-state ' + (item.reviewStatus === 'approved' ? 'approved' : 'pending')}>{item.reviewStatus === 'approved' ? 'Source verified' : 'Review pending'}</span></button>)}</div>
           ) : <div className="admin-list-state"><FileSearch size={23}/><b>No curriculum PDFs imported yet</b><span>Find an official NERDC document above, then import its PDF link.</span></div>}
+          {chosenCurriculum && <div className="curriculum-selected-source"><b>Selected document: {chosenCurriculum.title}</b><a className="curriculum-source-link" href={chosenCurriculum.sourceUrl} target="_blank" rel="noreferrer">Open imported NERDC PDF <Link2 size={13}/></a>{chosenCurriculum.reviewStatus === 'approved' ? <p>Verification note: {chosenCurriculum.reviewNote || 'Verified by administrator.'}</p> : <button type="button" className="button outline small" onClick={() => void verifyCurriculum(chosenCurriculum)}>Verify class, subject & version</button>}</div>}
           <a className="curriculum-source-link" href="https://nerdc.gov.ng/content_manager/new_curriculum_home.html" target="_blank" rel="noreferrer">NERDC revised Basic Education curriculum <Link2 size={13}/></a>
           <a className="curriculum-source-link" href="https://nerdc.gov.ng/content_manager/new_senior_curriculum_home.html" target="_blank" rel="noreferrer">NERDC revised Senior Secondary curriculum <Link2 size={13}/></a>
         </div>
@@ -375,7 +408,7 @@ export default function AdminCurriculumStudio() {
             <button className="button outline" type="button" onClick={() => void reExtractChapters()} disabled={extracting || !selectedTextbook}>
               {extracting ? <><RefreshCw size={14} className="admin-spin"/> Extracting…</> : <><FileSearch size={14}/> Extract chapters</>}
             </button>
-            <button className="button primary" type="button" onClick={() => void mapChapters()} disabled={mapping || !selectedTextbook || !selectedCurriculum}>
+            <button className="button primary" type="button" onClick={() => void mapChapters()} disabled={mapping || !selectedTextbook || !selectedCurriculum || chosenCurriculum?.reviewStatus !== 'approved'}>
               {mapping ? <><RefreshCw size={14} className="admin-spin"/> Mapping chapters…</> : <><Target size={14}/> Match chapters</>}
             </button>
           </div>
