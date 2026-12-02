@@ -139,6 +139,10 @@ export default async function handler(req: any, res: any) {
     }
   }
 
+  if (sourceStatus.googleBooks === 'unavailable' && sourceStatus.openLibrary === 'unavailable') {
+    return res.status(502).json({ ok: false, error: 'The external book catalogues are temporarily unavailable. Try again later.' })
+  }
+
   results.sort((a, b) => a.title.localeCompare(b.title))
   return res.status(200).json({
     ok: true,
