@@ -15,7 +15,8 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.1.1",
     "firebase-admin": "^13.0.0",
-    "pdf-parse": "^2.4.5"
+    "pdf-parse": "^2.4.5",
+    "@napi-rs/canvas": "^0.1.80"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
