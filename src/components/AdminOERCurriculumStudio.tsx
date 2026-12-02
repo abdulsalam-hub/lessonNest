@@ -55,6 +55,7 @@ const terms = ['First Term', 'Second Term', 'Third Term']
 export default function AdminOERCurriculumStudio() {
   const { user } = useAuth()
   const [books, setBooks] = useState<OERBook[]>([])
+  const [bookReload, setBookReload] = useState(0)
   const [resourceId, setResourceId] = useState('')
   const [className, setClassName] = useState('SS1')
   const [subject, setSubject] = useState('Mathematics')
@@ -100,7 +101,7 @@ export default function AdminOERCurriculumStudio() {
     }
     void loadBooks()
     return () => { active = false }
-  }, [])
+  }, [bookReload])
 
   async function postAction(payload: Record<string, unknown>) {
     if (!user) throw new Error('Your administrator session has expired. Sign in again.')
@@ -207,7 +208,7 @@ export default function AdminOERCurriculumStudio() {
           <h2 id="oer-curriculum-studio-title">Curriculum & lesson studio</h2>
           <p>Extract the textbook structure, compare it with official Nigerian curriculum evidence and create editable lesson-note drafts.</p>
         </div>
-        <span className="discovery-count"><WandSparkles size={15}/> AI-assisted</span>
+        <button type="button" className="button outline small" onClick={() => setBookReload((value) => value + 1)} disabled={loadingBooks}><RefreshCw size={13}/> Refresh textbooks</button>
       </div>
 
       <div className="oer-studio-explainer">
