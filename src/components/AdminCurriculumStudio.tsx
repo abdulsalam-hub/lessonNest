@@ -262,6 +262,8 @@ export default function AdminCurriculumStudio() {
     }
     setError('')
     setMessage('')
+    const saved = await saveDraft()
+    if (!saved) return
     try {
       const token = await user.getIdToken()
       const response = await fetch('/api/teaching-draft-to-resource', {
