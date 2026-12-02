@@ -101,6 +101,7 @@ export default function AdminResources() {
         licenseCatalogLabel: item.licenseCatalogLabel || '',
         licenseUrl: item.licenseUrl || '',
         licenseTerms: item.licenseTerms || '',
+        verifiedLicenseIdentifier: item.verifiedLicenseIdentifier || '',
         attributionText: item.attributionText || '',
         sourceUrl: item.sourceUrl || '',
         catalogueUrl: item.catalogueUrl || '',
