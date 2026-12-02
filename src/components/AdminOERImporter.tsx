@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { BookOpen, CheckCircle2, DownloadCloud, ExternalLink, FileCheck2, FileSearch, RefreshCw, Search, ShieldAlert } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import AdminOERCurriculumStudio from './AdminOERCurriculumStudio'
 
 type OERResult = {
   id: string
@@ -211,6 +212,7 @@ export default function AdminOERImporter() {
         <FileSearch size={16}/>
         <span>Only Open Textbook Library entries labelled Attribution (CC BY), Attribution-ShareAlike (CC BY-SA) or No Rights Reserved (CC0) are eligible. Commercial restrictions, unknown licences, non-PDF records and cross-site file redirects are not imported.</span>
       </div>
+      <AdminOERCurriculumStudio />
     </section>
   )
 }
