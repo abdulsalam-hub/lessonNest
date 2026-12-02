@@ -202,3 +202,17 @@
 .oer-importer-footer svg{flex:none;color:#7189ae}
 @media(max-width:900px){.oer-search-fields{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.oer-search-form{padding:14px}.oer-search-fields{grid-template-columns:1fr}.oer-result-card{grid-template-columns:1fr}.oer-result-icon{width:36px;height:36px}.oer-result-actions{gap:9px}.oer-result-actions>a{font-size:8px}}
+
+
+/* OER rights and curriculum review in the administrator resource list */
+.oer-admin-metadata{display:flex;flex-direction:column;align-items:flex-start;gap:5px;margin-top:9px;padding:10px 11px;border:1px solid #e5edf8;border-radius:8px;background:#f8faff;max-width:620px}
+.oer-admin-metadata b{font-size:9px;color:#3e628f}
+.oer-admin-metadata small{font-size:8px;line-height:1.55;color:#718198;overflow-wrap:anywhere}
+.oer-admin-metadata a{font-size:9px;font-weight:700;color:var(--blue)}
+.oer-admin-metadata a:hover{text-decoration:underline}
+.oer-public-credit{padding:20px;border:1px solid #dfe9f8;border-radius:12px;background:#f8faff;margin:24px 0}
+.oer-public-credit h3{font:700 15px Manrope;color:var(--ink);margin:8px 0}
+.oer-public-credit p{font-size:10px;line-height:1.75;color:#5f718b;overflow-wrap:anywhere}
+.oer-public-credit small{display:block;font-size:9px;line-height:1.65;color:#718198;margin-top:12px}
+.oer-public-links{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.oer-public-links a{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:700;color:var(--blue)}
