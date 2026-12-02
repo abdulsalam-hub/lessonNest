@@ -158,17 +158,31 @@ async function findPdfUrlOnPublisherPage(publisherUrl: URL): Promise<URL[]> {
     signal: AbortSignal.timeout(12000),
   })
 
-  if ([301, 302, 303, 307, 308].includes(response.status)) {
-    const location = response.headers.get('location')
-    if (!location) return []
-    const redirected = sameOriginUrl(location, publisherUrl.origin)
-    if (redirected.toString() !== publisherUrl.toString()) {
-      return findPdfUrlOnPublisherPage(redirected)
+  // Do not follow redirects while parsing a publisher page. File downloads above
+  // have their own same-origin redirect guard.
+  if (!response.ok || !response.body || [301, 302, 303, 307, 308].includes(response.status)) return []
+  const declaredLength = Number(response.headers.get('content-length') || 0)
+  if (declaredLength > 2 * 1024 * 1024) return []
+  const reader = response.body.getReader()
+  const pageChunks: Uint8Array[] = []
+  let pageBytes = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    pageBytes += value.byteLength
+    if (pageBytes > 2 * 1024 * 1024) {
+      await reader.cancel()
+      return []
     }
+    pageChunks.push(value)
   }
-  if (!response.ok) return []
-
-  const html = (await response.text()).slice(0, 2 * 1024 * 1024)
+  const pageBuffer = new Uint8Array(pageBytes)
+  let pageOffset = 0
+  for (const chunk of pageChunks) {
+    pageBuffer.set(chunk, pageOffset)
+    pageOffset += chunk.byteLength
+  }
+  const html = new TextDecoder().decode(pageBuffer)
   const anchorPattern = /<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi
   const found: URL[] = []
   let match: RegExpExecArray | null
@@ -243,11 +257,13 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ ok: false, error: 'Administrator sign-in is required.' })
   }
 
+  let adminUid = ''
   try {
     const decoded = await getFirebaseAdminAuth().verifyIdToken(match[1], true)
     if (decoded.admin !== true) {
       return res.status(403).json({ ok: false, error: 'Administrator access is required.' })
     }
+    adminUid = decoded.uid
   } catch {
     return res.status(401).json({ ok: false, error: 'Your session is invalid or has expired.' })
   }
@@ -268,14 +284,12 @@ export default async function handler(req: any, res: any) {
   }
 
   const db = getFirebaseAdminDb()
-  const duplicate = await db.collection('resources')
-    .where('sourceProvider', '==', 'Open Textbook Library')
+  const duplicates = await db.collection('resources')
     .where('sourceId', '==', String(textbookId))
-    .limit(1)
+    .limit(10)
     .get()
-
-  if (!duplicate.empty) {
-    const existing = duplicate.docs[0]
+  const existing = duplicates.docs.find((entry) => entry.data().sourceProvider === 'Open Textbook Library')
+  if (existing) {
     return res.status(409).json({
       ok: false,
       error: 'This textbook has already been imported as a LessonNest draft.',
@@ -428,7 +442,7 @@ export default async function handler(req: any, res: any) {
     contentReviewStatus: 'pending',
     importStatus: 'downloaded_securely_as_draft',
     sourceSha256: sha256,
-    importedBy: match[1] ? (await getFirebaseAdminAuth().verifyIdToken(match[1], true)).uid : '',
+    importedBy: adminUid,
     importedAt: FieldValue.serverTimestamp(),
     createdAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
