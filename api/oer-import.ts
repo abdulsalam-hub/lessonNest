@@ -30,10 +30,16 @@ const LICENSE_DETAILS: Record<string, { code: string; name: string; url: string;
 }
 
 function getBookRecord(payload: any): any {
-  if (payload?.data && !Array.isArray(payload.data) && typeof payload.data === 'object') {
-    return payload.data
-  }
-  return payload
+  const candidates = [
+    payload?.data?.textbook,
+    payload?.textbook,
+    payload?.book,
+    Array.isArray(payload?.data) ? payload.data[0] : null,
+    payload?.data && !Array.isArray(payload.data) && typeof payload.data === 'object' ? payload.data : null,
+    payload,
+  ].filter((item) => item && typeof item === 'object')
+
+  return candidates.find((item) => Array.isArray(item.formats)) || candidates[0] || payload
 }
 
 function isSafePublisherUrl(value: string): URL {
@@ -321,14 +327,33 @@ export default async function handler(req: any, res: any) {
   }
 
   const license = LICENSE_DETAILS[licenseLabel]
-  const pdfFormat = (record.formats || []).find((item: any) => String(item.format).toLowerCase() === 'pdf')
-  if (!pdfFormat?.url) {
-    return res.status(422).json({ ok: false, error: 'The catalogue does not provide a PDF format link for this textbook.' })
+  const formats = Array.isArray(record.formats) ? record.formats : []
+  const pdfFormat = formats.find((item: any) =>
+    String(item.format || item.name || item.title || '').toLowerCase().includes('pdf'),
+  )
+  if (!pdfFormat) {
+    return res.status(422).json({ ok: false, error: 'The catalogue record does not list a PDF edition for this textbook.' })
+  }
+
+  const publisher = (record.publishers || []).find((item: any) => typeof item?.url === 'string' && item.url.trim())
+    || (record.publishers || [])[0]
+  const candidatePdfUrl = [
+    pdfFormat.url,
+    pdfFormat.download_url,
+    pdfFormat.href,
+    publisher?.url,
+  ].find((value) => typeof value === 'string' && value.trim())
+
+  if (!candidatePdfUrl) {
+    return res.status(422).json({
+      ok: false,
+      error: 'The catalogue lists a PDF edition but supplies no download or publisher-page URL. Open the catalogue record and use its publisher link.',
+    })
   }
 
   let publisherUrl: URL
   try {
-    publisherUrl = isSafePublisherUrl(String(pdfFormat.url))
+    publisherUrl = isSafePublisherUrl(String(candidatePdfUrl))
   } catch (error) {
     return res.status(422).json({ ok: false, error: error instanceof Error ? error.message : 'The publisher URL could not be verified.' })
   }
