@@ -22,6 +22,7 @@ type OERResult = {
   licenseVersionKnown: boolean
   subjects: string[]
   hasPdfFormat: boolean
+  hasDirectPdfLink: boolean
   importEligible: boolean
 }
 
@@ -187,7 +188,7 @@ export default function AdminOERImporter() {
                   <p className="oer-license-terms">{item.licenseTerms}</p>
                   <div className="oer-result-meta">
                     <span><CheckCircle2 size={13}/> Catalogue label: {item.licenseCatalogLabel}</span>
-                    <span><FileCheck2 size={13}/> PDF format listed</span>
+                    <span><FileCheck2 size={13}/>{item.hasDirectPdfLink ? 'Direct PDF link listed' : 'PDF listed; publisher page will be checked'}</span>
                     <span><ShieldAlert size={13}/> Publisher notice still needs review</span>
                   </div>
                   <div className="oer-result-actions">
