@@ -1,4 +1,5 @@
 import { DOMMatrix, ImageData, Path2D } from '@napi-rs/canvas'
+import { getData } from 'pdf-parse/worker'
 
 
 export type PdfLine = { page: number; text: string }
@@ -17,6 +18,9 @@ export async function extractPdfStructure(
   // Install these before dynamically importing PDFParse so its module can initialise.
   Object.assign(globalThis, { DOMMatrix, ImageData, Path2D })
   const { PDFParse } = await import('pdf-parse')
+  // Vercel can omit pdf.worker.mjs from the serverless bundle when pdf.js
+  // tries to resolve it dynamically. Provide the bundled worker bytes directly.
+  PDFParse.setWorker(getData())
   const parser = new PDFParse({ data: Buffer.from(input) })
   const lines: PdfLine[] = []
   let pageCount = 0
