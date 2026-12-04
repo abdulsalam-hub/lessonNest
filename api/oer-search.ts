@@ -100,9 +100,14 @@ export default async function handler(req: any, res: any) {
   const results = rows
     .filter((book) => Number.isInteger(Number(book.id)) && LICENSES[String(book.license)])
     .map((book) => {
-      const pdf = (book.formats || []).find((item: any) => String(item.format).toLowerCase() === 'pdf')
-      const publisher = (book.publishers || [])[0] || {}
-      const publisherUrl = typeof pdf?.url === 'string' ? pdf.url : publisher.url
+      const pdf = (book.formats || []).find((item: any) =>
+        String(item.format || item.name || item.title || '').toLowerCase().includes('pdf'),
+      )
+      const publisher = (book.publishers || []).find((item: any) => typeof item?.url === 'string' && item.url.trim())
+        || (book.publishers || [])[0] || {}
+      const directPdfUrl = [pdf?.url, pdf?.download_url, pdf?.href]
+        .find((value) => typeof value === 'string' && value.trim())
+      const publisherUrl = directPdfUrl || publisher.url
       if (!publisherUrl) return null
 
       let safePublisherUrl = ''
@@ -138,7 +143,8 @@ export default async function handler(req: any, res: any) {
         licenseVersionKnown: false,
         subjects,
         hasPdfFormat: Boolean(pdf),
-        importEligible: Boolean(pdf),
+        hasDirectPdfLink: Boolean(directPdfUrl),
+        importEligible: Boolean(pdf && publisherUrl),
         requiresAdminRightsReview: true,
         requiresCurriculumReview: true,
         distributionPolicy: 'free_open',
