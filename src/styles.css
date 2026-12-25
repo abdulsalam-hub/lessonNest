@@ -379,3 +379,19 @@
 .curriculum-selected-source { display:grid; gap:8px; padding:12px; border:1px solid #e6ebf2; border-radius:11px; background:#fbfcff; }
 .curriculum-selected-source p { margin:0; color:#617084; font-size:12px; line-height:1.5; }
 .generated-lesson-markdown { white-space:pre-wrap; overflow-wrap:anywhere; margin:14px 0; padding:16px; border:1px solid #e6ebf2; border-radius:12px; background:#fbfcff; color:#40516a; font:inherit; font-size:.92rem; line-height:1.7; }
+
+
+/* Curriculum-first lesson-note draft builder */
+.curriculum-first-panel { grid-column: 1 / -1; }
+.curriculum-first-form { display:grid; gap:13px; }
+.curriculum-first-summary { display:grid; gap:4px; padding:13px 14px; border:1px solid #dce7f5; border-radius:11px; background:#f6f9fd; }
+.curriculum-first-summary b { color:#18365b; font-size:14px; }
+.curriculum-first-summary span { color:#53657b; font-size:12px; }
+.curriculum-first-summary small { color:#718096; font-size:11px; }
+.curriculum-first-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:11px; }
+.curriculum-first-disclaimer { padding:11px 13px; border:1px solid #f0e4c8; border-radius:10px; background:#fffbef; color:#755b25; font-size:12px; line-height:1.6; }
+.curriculum-first-form > button { justify-self:start; }
+@media(max-width:720px) {
+  .curriculum-first-fields { grid-template-columns:1fr; }
+  .curriculum-first-panel { grid-column:auto; }
+}
