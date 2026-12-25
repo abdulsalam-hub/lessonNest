@@ -15,6 +15,7 @@ type CurriculumRecord = {
   extractedEntryCount?: number
   reviewStatus?: string
   reviewNote?: string
+  entries?: Array<{ page: number; text: string; type: string }>
   importedAt?: { toMillis?: () => number } | null
 }
 
@@ -50,6 +51,8 @@ type TeachingDraft = {
   term: string
   status: string
   contentMarkdown: string
+  generationMode?: string
+  textbookResourceId?: string
   createdAt?: { toMillis?: () => number } | null
 }
 
@@ -86,6 +89,11 @@ export default function AdminCurriculumStudio() {
   const [drafts, setDrafts] = useState<TeachingDraft[]>([])
   const [selectedTextbook, setSelectedTextbook] = useState('')
   const [selectedCurriculum, setSelectedCurriculum] = useState('')
+  const [selectedCurriculumEntry, setSelectedCurriculumEntry] = useState('')
+  const [lessonTerm, setLessonTerm] = useState('First Term')
+  const [lessonWeek, setLessonWeek] = useState('1')
+  const [lessonDuration, setLessonDuration] = useState('40')
+  const [generatingCurriculumNote, setGeneratingCurriculumNote] = useState(false)
   const [mapping, setMapping] = useState(false)
   const [extracting, setExtracting] = useState(false)
   const [mapId, setMapId] = useState('')
@@ -95,6 +103,7 @@ export default function AdminCurriculumStudio() {
   const [activeDraftId, setActiveDraftId] = useState('')
   const [draftTitle, setDraftTitle] = useState('')
   const [draftContent, setDraftContent] = useState('')
+  const [draftSourceKind, setDraftSourceKind] = useState<'curriculum_first' | 'textbook_adapted'>('textbook_adapted')
   const [savingDraft, setSavingDraft] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -241,6 +250,55 @@ export default function AdminCurriculumStudio() {
     }
   }
 
+  async function generateCurriculumLessonNote(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!user || !chosenCurriculum || chosenCurriculum.reviewStatus !== 'approved') {
+      setError('Select an administrator-approved curriculum document first.')
+      return
+    }
+    if (selectedCurriculumEntry === '') {
+      setError('Choose one indexed curriculum topic or learning outcome.')
+      return
+    }
+
+    setError('')
+    setMessage('')
+    setGeneratingCurriculumNote(true)
+    try {
+      const token = await user.getIdToken()
+      const response = await fetch('/api/curriculum-lesson-generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+        body: JSON.stringify({
+          curriculumId: chosenCurriculum.id,
+          entryIndex: Number(selectedCurriculumEntry),
+          term: lessonTerm,
+          week: Number(lessonWeek),
+          duration: Number(lessonDuration),
+        }),
+      })
+      const payload = await readApiPayload<{
+        ok?: boolean
+        error?: string
+        draftId?: string
+        title?: string
+        contentMarkdown?: string
+        message?: string
+      }>(response)
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'The curriculum lesson note could not be generated.')
+      setActiveDraftId(payload.draftId || '')
+      setDraftTitle(payload.title || 'Lesson note')
+      setDraftContent(payload.contentMarkdown || '')
+      setDraftSourceKind('curriculum_first')
+      setMessage(payload.message || 'A private curriculum-first lesson-note draft has been created.')
+      await loadWorkspace()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create a lesson note from this curriculum topic.')
+    } finally {
+      setGeneratingCurriculumNote(false)
+    }
+  }
+
   async function mapChapters() {
     if (!user || !selectedTextbook || !selectedCurriculum) return
     setError('')
@@ -290,6 +348,7 @@ export default function AdminCurriculumStudio() {
       const payload = await readApiPayload<{ ok?: boolean; error?: string; draftId?: string; title?: string; contentMarkdown?: string; message?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The teaching pack could not be generated.')
       setActiveDraftId(payload.draftId || '')
+      setDraftSourceKind('textbook_adapted')
       setDraftTitle(payload.title || 'Teaching pack')
       setDraftContent(payload.contentMarkdown || '')
       setMessage(payload.message || 'Draft created. Review and edit it before use.')
@@ -333,6 +392,7 @@ export default function AdminCurriculumStudio() {
     setError('')
     setMessage('')
     setActiveDraftId(draft.id)
+    setDraftSourceKind(draft.generationMode === 'curriculum_first_structured_v1' || !draft.textbookResourceId ? 'curriculum_first' : 'textbook_adapted')
     setDraftTitle(draft.title)
     setDraftContent(draft.contentMarkdown || '')
   }
@@ -363,6 +423,7 @@ export default function AdminCurriculumStudio() {
 
   const chosenBook = textbooks.find((item) => item.id === selectedTextbook)
   const chosenCurriculum = curricula.find((item) => item.id === selectedCurriculum)
+  const chosenCurriculumEntry = selectedCurriculumEntry === '' ? undefined : chosenCurriculum?.entries?.[Number(selectedCurriculumEntry)]
 
   return (
     <section className="curriculum-studio" aria-labelledby="curriculum-studio-title">
@@ -377,7 +438,7 @@ export default function AdminCurriculumStudio() {
 
       <div className="curriculum-studio-notice">
         <BookOpenCheck size={19}/>
-        <div><b>Official curriculum evidence, not guessed alignment.</b><span>Uses NERDC revised curriculum documents for JSS and senior secondary. Suggested matches are based on shared topic language and need a teacher’s review. The first draft builder uses structured templates, not a paid AI model.</span></div>
+        <div><b>Start with the Nigerian curriculum, not a textbook.</b><span>Create a private lesson-note draft directly from an approved curriculum topic. Version 1 uses structured templates, not an AI model; teachers must complete and verify subject explanations, worked examples and marking guides.</span></div>
       </div>
 
       <div className="curriculum-studio-grid">
@@ -413,8 +474,51 @@ export default function AdminCurriculumStudio() {
         </div>
       </div>
 
+      <div className="curriculum-studio-panel curriculum-first-panel">
+        <div className="curriculum-studio-heading">
+          <span className="overline">STEP 2 · CURRICULUM-FIRST</span>
+          <h3>Create a lesson note directly from the curriculum</h3>
+          <p>No textbook is required. Choose one indexed topic from your approved NERDC document to create a structured, editable teaching draft.</p>
+        </div>
+        {!chosenCurriculum ? (
+          <div className="curriculum-empty"><BookOpenCheck size={22}/><span>Import and select a curriculum document first.</span></div>
+        ) : chosenCurriculum.reviewStatus !== 'approved' ? (
+          <div className="curriculum-empty"><BookOpenCheck size={22}/><span>This curriculum document must be verified and approved before lesson-note generation.</span></div>
+        ) : !chosenCurriculum.entries?.length ? (
+          <div className="curriculum-empty"><BookOpenCheck size={22}/><span>No indexed curriculum entries are available in this record. Re-import a readable official curriculum PDF.</span></div>
+        ) : (
+          <form className="curriculum-first-form" onSubmit={(event) => void generateCurriculumLessonNote(event)}>
+            <div className="curriculum-first-summary">
+              <b>{chosenCurriculum.title}</b>
+              <span>{chosenCurriculum.className} · {chosenCurriculum.subject} · {chosenCurriculum.curriculumVersion}</span>
+              <small>{chosenCurriculum.entries.length} indexed curriculum entries · source verification approved</small>
+            </div>
+            <label>Curriculum topic or indexed learning outcome
+              <select value={selectedCurriculumEntry} onChange={(event) => setSelectedCurriculumEntry(event.target.value)} required>
+                <option value="">Choose a topic from the approved curriculum</option>
+                {chosenCurriculum.entries.map((entry, index) => (
+                  <option key={index} value={index}>Page {entry.page || '—'} · {entry.text.slice(0, 170)}</option>
+                ))}
+              </select>
+            </label>
+            {chosenCurriculumEntry && <p className="curriculum-catalogue-note">Selected curriculum evidence (page {chosenCurriculumEntry.page || 'not identified'}): {chosenCurriculumEntry.text}</p>}
+            <div className="curriculum-first-fields">
+              <label>School term<select value={lessonTerm} onChange={(event) => setLessonTerm(event.target.value)}><option>First Term</option><option>Second Term</option><option>Third Term</option></select></label>
+              <label>Week number<input type="number" min="1" max="20" value={lessonWeek} onChange={(event) => setLessonWeek(event.target.value)} required/></label>
+              <label>Lesson duration (minutes)<select value={lessonDuration} onChange={(event) => setLessonDuration(event.target.value)}><option value="30">30 minutes</option><option value="35">35 minutes</option><option value="40">40 minutes</option><option value="60">60 minutes</option><option value="80">80 minutes</option></select></label>
+            </div>
+            <div className="curriculum-first-disclaimer">
+              This version creates a structured teaching draft from the selected curriculum topic. It does not invent verified subject explanations, worked examples or answer keys; those sections are clearly marked for teacher completion and review.
+            </div>
+            <button className="button primary" type="submit" disabled={generatingCurriculumNote || !selectedCurriculumEntry}>
+              {generatingCurriculumNote ? <><RefreshCw size={14} className="admin-spin"/> Creating lesson-note draft…</> : <><Sparkles size={14}/> Create lesson-note draft</>}
+            </button>
+          </form>
+        )}
+      </div>
+
       <div className="curriculum-studio-panel curriculum-mapping-panel">
-        <div className="curriculum-studio-heading"><span className="overline">STEP 2</span><h3>Map textbook chapters to the curriculum</h3><p>Only imported textbooks with an extracted chapter outline appear here.</p></div>
+        <div className="curriculum-studio-heading"><span className="overline">STEP 3 · OPTIONAL</span><h3>Map supplementary textbook chapters to the curriculum</h3><p>Only imported textbooks with an extracted chapter outline appear here.</p></div>
         <div className="curriculum-mapping-controls">
           <label>Textbook<select value={selectedTextbook} onChange={(event) => setSelectedTextbook(event.target.value)}><option value="">Choose an imported textbook</option>{matchingTextbooks.map((item) => <option key={item.id} value={item.id}>{item.title} · {item.className}</option>)}</select></label>
           <label>NERDC curriculum<select value={selectedCurriculum} onChange={(event) => setSelectedCurriculum(event.target.value)}><option value="">Choose an imported curriculum</option>{curricula.filter((item) => item.className === (chosenBook?.className || className) && item.subject.toLowerCase() === (chosenBook?.subject || subject).toLowerCase()).map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
@@ -438,11 +542,11 @@ export default function AdminCurriculumStudio() {
       </div>
 
       <div className="curriculum-studio-panel curriculum-draft-panel">
-        <div className="curriculum-studio-heading"><span className="overline">STEP 3</span><h3>Editable teaching-pack drafts</h3><p>Each pack includes a lesson note, objectives, activities, classwork, assessment, assignment and source references.</p></div>
+        <div className="curriculum-studio-heading"><span className="overline">STEP 4</span><h3>Editable lesson-note and teaching-pack drafts</h3><p>Curriculum-first notes and optional textbook-supported teaching packs are saved privately here for teacher editing and review.</p></div>
         {activeDraftId ? <div className="curriculum-draft-editor">
           <label>Draft title<input value={draftTitle} onChange={(event) => setDraftTitle(event.target.value)}/></label>
           <label>Teaching pack content (Markdown)<textarea value={draftContent} onChange={(event) => setDraftContent(event.target.value)} rows={20}/></label>
-          <div className="curriculum-draft-actions"><button className="button primary" type="button" onClick={() => void saveDraft()} disabled={savingDraft}>{savingDraft ? 'Saving…' : <><Save size={14}/> Save edits</>}</button><button className="button outline" type="button" onClick={() => void convertDraftToResource()} disabled={!activeDraftId}><BookOpenCheck size={14}/> Create Resource draft</button><span>Creates a private open-resource draft. Review licence and curriculum before publishing.</span></div>
+          <div className="curriculum-draft-actions"><button className="button primary" type="button" onClick={() => void saveDraft()} disabled={savingDraft}>{savingDraft ? 'Saving…' : <><Save size={14}/> Save edits</>}</button>{draftSourceKind === 'textbook_adapted' ? <><button className="button outline" type="button" onClick={() => void convertDraftToResource()} disabled={!activeDraftId}><BookOpenCheck size={14}/> Create Resource draft</button><span>Textbook-derived drafts require verified source licensing before conversion.</span></> : <span>Curriculum-first drafts remain private in this version. PDF export and publication workflow will be added after teacher review and source-rights checks.</span>}</div>
         </div> : <div className="curriculum-empty"><Sparkles size={22}/><span>Generate a teaching pack from a matched chapter, or open a previous draft below.</span></div>}
         {drafts.length > 0 && <div className="curriculum-saved-drafts"><b>Recent teaching packs</b>{drafts.map((draft) => <button type="button" key={draft.id} onClick={() => void openDraft(draft)} className={activeDraftId === draft.id ? 'selected' : ''}><span>{draft.title}</span><small>{draft.className} · {draft.subject} · {draft.status}</small></button>)}</div>}
       </div>
