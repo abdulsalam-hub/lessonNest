@@ -186,7 +186,10 @@ export default function AdminCurriculumStudio() {
       })
       const payload = await readApiPayload<{ ok?: boolean; error?: string; message?: string; title?: string; curriculumId?: string }>(response)
       if (!response.ok || !payload.ok) throw new Error(payload.error || 'The curriculum PDF could not be imported.')
-      if (payload.curriculumId) setSelectedCurriculum(payload.curriculumId)
+      if (payload.curriculumId) {
+        setSelectedCurriculum(payload.curriculumId)
+        setSelectedCurriculumEntry('')
+      }
       setMessage(payload.message || 'Curriculum indexed successfully.')
       setSourceUrl('')
       await loadWorkspace()
@@ -466,7 +469,7 @@ export default function AdminCurriculumStudio() {
         <div className="curriculum-studio-panel">
           <div className="curriculum-studio-heading"><span className="overline">CURRICULUM LIBRARY</span><h3>Imported official documents</h3><p>Private records used for chapter matching.</p></div>
           {loading ? <p className="admin-list-state">Loading curriculum documents…</p> : curricula.length ? (
-            <div className="curriculum-record-list">{curricula.map((item) => <button type="button" className={selectedCurriculum === item.id ? 'curriculum-record selected' : 'curriculum-record'} key={item.id} onClick={() => { setSelectedCurriculum(item.id); setClassName(item.className); setSubject(item.subject) }}><span><b>{item.className} · {item.subject}</b><small>{item.curriculumVersion} · {item.extractedEntryCount || 0} indexed items</small></span><span className={'curriculum-record-state ' + (item.reviewStatus === 'approved' ? 'approved' : 'pending')}>{item.reviewStatus === 'approved' ? 'Source verified' : 'Review pending'}</span></button>)}</div>
+            <div className="curriculum-record-list">{curricula.map((item) => <button type="button" className={selectedCurriculum === item.id ? 'curriculum-record selected' : 'curriculum-record'} key={item.id} onClick={() => { setSelectedCurriculum(item.id); setSelectedCurriculumEntry(''); setClassName(item.className); setSubject(item.subject) }}><span><b>{item.className} · {item.subject}</b><small>{item.curriculumVersion} · {item.extractedEntryCount || 0} indexed items</small></span><span className={'curriculum-record-state ' + (item.reviewStatus === 'approved' ? 'approved' : 'pending')}>{item.reviewStatus === 'approved' ? 'Source verified' : 'Review pending'}</span></button>)}</div>
           ) : <div className="admin-list-state"><FileSearch size={23}/><b>No curriculum PDFs imported yet</b><span>Find an official NERDC document above, then import its PDF link.</span></div>}
           {chosenCurriculum && <div className="curriculum-selected-source"><b>Selected document: {chosenCurriculum.title}</b><a className="curriculum-source-link" href={chosenCurriculum.sourceUrl} target="_blank" rel="noreferrer">Open imported NERDC PDF <Link2 size={13}/></a>{chosenCurriculum.reviewStatus === 'approved' ? <p>Verification note: {chosenCurriculum.reviewNote || 'Verified by administrator.'}</p> : <button type="button" className="button outline small" onClick={() => void verifyCurriculum(chosenCurriculum)}>Verify class, subject & version</button>}</div>}
           <a className="curriculum-source-link" href="https://nerdc.gov.ng/content_manager/new_curriculum_home.html" target="_blank" rel="noreferrer">NERDC revised Basic Education curriculum <Link2 size={13}/></a>
