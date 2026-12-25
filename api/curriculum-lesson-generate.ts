@@ -37,10 +37,11 @@ function makeLessonNote(input: {
     className, subject, term, week, duration, topic, entryType, page,
     curriculumTitle, curriculumVersion, sourceUrl, objectives,
   } = input
-  const procedure = Math.max(5, Math.round(duration * 0.125))
-  const explain = Math.max(10, Math.round(duration * 0.3))
-  const guided = Math.max(10, Math.round(duration * 0.3))
-  const practice = Math.max(5, duration - procedure - explain - guided - 5)
+  const procedure = Math.round(duration * 0.1)
+  const explain = Math.round(duration * 0.3)
+  const guided = Math.round(duration * 0.3)
+  const practice = Math.round(duration * 0.2)
+  const summary = duration - procedure - explain - guided - practice
 
   return [
     '# Lesson Note: ' + topic,
@@ -111,9 +112,14 @@ function makeLessonNote(input: {
     '**Learner activity:** Attempt each stage, explain their reasoning and compare methods.',
     '**Check for understanding:** Correct misconceptions and ask learners to explain how they reached an answer.',
     '',
-    '### Step 4 — Independent practice and review (' + practice + ' minutes)',
-    '**Teacher activity:** Give a short task matched to the lesson objectives. Review responses and summarise the essential learning.',
-    '**Learner activity:** Complete the task independently and identify any point that remains unclear.',
+    '### Step 4 — Independent practice (' + practice + ' minutes)',
+    '**Teacher activity:** Give a short task matched to the lesson objectives. Observe learners and note where further support is needed.',
+    '**Learner activity:** Complete the task independently and show their working or reasoning.',
+    '**Check for understanding:** Review a sample of responses and identify errors that need correction.',
+    '',
+    '### Step 5 — Review and closure (' + summary + ' minutes)',
+    '**Teacher activity:** Recap the key learning, address one common error and connect the lesson to the next topic.',
+    '**Learner activity:** State one thing learned and one question that remains.',
     '**Check for understanding:** Use learner responses to decide whether to reteach or proceed.',
     '',
     '## Classwork',
